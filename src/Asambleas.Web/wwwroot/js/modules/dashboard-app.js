@@ -23,7 +23,7 @@ import {
 } from "./readiness-workflow.js?v=nav1";
 import { writeIaContext } from "./ia-context.js";
 import { historicalOverviewUrl, isTerminalStatus, renderHistoricalBanner } from "./assembly-lifecycle.js";
-import { startHybridShell, softNavigate } from "./hybrid-router.js?v=nav1";
+import { startHybridShell, softNavigate } from "./hybrid-router.js?v=pres1";
 
 let assemblyId = assemblyIdFromUrl();
 let currentUser = null;

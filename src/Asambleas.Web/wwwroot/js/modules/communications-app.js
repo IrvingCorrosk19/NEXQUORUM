@@ -94,7 +94,16 @@ function renderEmailChannel(ch) {
   const sem = semaphoreState(ch);
   setSemaphore(sem.mode, sem.label);
 
+  const senderName = qs("#profile-from-name")?.value?.trim();
+  const fromLine = [settings.fromAddress, senderName].filter(Boolean).join(" · ") || "Sin remitente";
   panel.innerHTML = `
+    <dl class="comms-channel-summary">
+      <div class="sheet-kv"><span>Canal</span><span>${ch?.isEnabled === false ? "Deshabilitado" : "Correo"} · ${escapeHtml(sem.label)}</span></div>
+      <div class="sheet-kv"><span>Remitente</span><span>${escapeHtml(fromLine)}</span></div>
+      <div class="sheet-kv"><span>Servidor</span><span>${escapeHtml(settings.host || "Sin servidor")}${settings.port ? ` · puerto ${escapeHtml(settings.port)}` : ""}</span></div>
+    </dl>
+    <details class="comms-config">
+      <summary>Editar configuración</summary>
     <div class="form-grid">
       <label class="form-label">Servidor SMTP
         <input class="form-control" id="smtp-host" value="${escapeHtml(settings.host || "")}" placeholder="smtp.gmail.com" autocomplete="off" />
@@ -122,6 +131,7 @@ function renderEmailChannel(ch) {
       <button type="button" class="btn btn-secondary" id="btn-test-smtp">Verificar</button>
       <p id="smtp-action-status" class="comms-action-status" hidden role="status"></p>
     </div>
+    </details>
   `;
 
   qs("#btn-save-smtp")?.addEventListener("click", onSaveSmtp);

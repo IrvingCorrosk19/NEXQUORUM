@@ -460,17 +460,11 @@
 
         <section class="panel wizard-panel" data-panel="import" hidden>
           <h2 class="section-title" id="import-ph-title" tabindex="-1">Importar propietarios y unidades</h2>
-          <p class="lede" id="import-ph-lede">Cargue unidades, propietarios y relaciones desde Excel. Los datos quedan editables como si se hubieran creado manualmente.</p>
+          <p class="lede" id="import-ph-lede">El asistente confirma el PH, valida el archivo, muestra la revisión y pide confirmación antes de importar.</p>
           <div class="cta-row">
             <button type="button" id="btn-open-roster-import" class="btn btn-primary">Importar propietarios y unidades</button>
             <a id="btn-template" class="btn btn-secondary" href="#">Descargar plantilla Excel</a>
           </div>
-          <ul class="pri-hints" style="margin-top:1rem">
-            <li>Plantilla con hojas Unidades, Propietarios, PropietarioUnidad, Catálogos e Instrucciones.</li>
-            <li>Primero se valida; no se importa al seleccionar el archivo.</li>
-            <li>Modo recomendado: crear solo registros nuevos.</li>
-            <li>No envía convocatorias ni crea contraseñas.</li>
-          </ul>
           <!-- legacy hooks kept hidden for compatibility -->
           <input type="file" id="import-file" accept=".csv,.xlsx" hidden />
           <div id="import-map" class="import-map" hidden></div>
@@ -638,6 +632,6 @@
     </div>
   </div>
   <script src="/lib/tabler/1.7.5/js/tabler.min.js"></script>
-  <script type="module" src="/js/modules/ph-app.js?v=nav1"></script>
+  <script type="module" src="/js/modules/ph-app.js?v=pres1"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import { showPageError } from "./app-feedback.js";
 import { mountIaShell } from "./ia-nav.js?v=nav1";
 import { readIaContext } from "./ia-context.js";
 import { utcIsoToPhLocalParts } from "./schedule-time.js";
-import { startHybridShell } from "./hybrid-router.js?v=nav1";
+import { startHybridShell } from "./hybrid-router.js?v=pres1";
 import { iconSvg } from "./tabler-icons.js?v=own9";
 import {
   bindSheetViewport,

@@ -482,26 +482,51 @@ export function createUnitsHub(ctx) {
     const active = (d.owners || []).filter((o) => o.isActive);
     const history = (d.owners || []).filter((o) => !o.isActive);
     if (modalTab === "info") {
+      const editing = modalMode === "edit" && canManage();
+      if (!editing) {
+        body.innerHTML = `
+          <dl class="unit-dl">
+            <div><dt>Código</dt><dd>${esc(d.unitCode)}</dd></div>
+            <div><dt>Torre</dt><dd>${esc(d.tower || "—")}</dd></div>
+            <div><dt>Piso</dt><dd>${d.floor ?? "—"}</dd></div>
+            <div><dt>Tipo</dt><dd>${esc(d.unitType || "—")}</dd></div>
+            <div><dt>Coeficiente %</dt><dd>${fmtCoef(d.coefficientPercent)} %</dd></div>
+            <div><dt>Estado</dt><dd>${d.isActive ? "Activa" : "Inactiva"}</dd></div>
+          </dl>
+          <p class="muted unit-hub-meta">Creada: ${esc(fmtDate(d.createdAtUtc))} · Actualizada: ${esc(fmtDate(d.updatedAtUtc))}</p>`;
+        foot.innerHTML = canManage()
+          ? `<button type="button" class="btn btn-secondary" data-close-hub>Cerrar</button>
+             <button type="button" class="btn btn-primary" data-unit-edit>Editar</button>`
+          : `<button type="button" class="btn btn-secondary" data-close-hub>Cerrar</button>`;
+        $("[data-unit-edit]", foot)?.addEventListener("click", () => {
+          modalMode = "edit";
+          renderModalBody();
+        });
+      } else {
       body.innerHTML = `
         <form id="form-unit-hub" class="unit-hub-form">
           <div class="form-grid">
-            <label>Código <input name="code" required value="${esc(d.unitCode)}" ${canManage() ? "" : "readonly"} aria-describedby="unit-edit-code-hint" /></label>
-            ${canManage() ? `<p id="unit-edit-code-hint" class="muted" style="grid-column:1/-1;margin:0">Puedes editar el código si hace falta.</p>` : `<p id="unit-edit-code-hint" class="muted" style="grid-column:1/-1;margin:0">Solo lectura.</p>`}
-            <label>Torre <input name="tower" value="${esc(d.tower || "")}" ${canManage() ? "" : "readonly"} /></label>
-            <label>Piso <input name="floor" type="number" value="${d.floor ?? ""}" ${canManage() ? "" : "readonly"} /></label>
-            <label>Tipo <input name="unitType" value="${esc(d.unitType || "")}" ${canManage() ? "" : "readonly"} /></label>
-            <label>Coeficiente % <input name="coefficientPercent" type="number" step="0.0001" min="0" max="100" required value="${fmtCoef(d.coefficientPercent)}" ${canManage() ? "" : "readonly"} /></label>
-            <label class="check"><input type="checkbox" name="isActive" ${d.isActive ? "checked" : ""} ${canManage() ? "" : "disabled"} /> Unidad activa</label>
+            <label>Código <input name="code" required value="${esc(d.unitCode)}" aria-describedby="unit-edit-code-hint" /></label>
+            <p id="unit-edit-code-hint" class="muted" style="grid-column:1/-1;margin:0">Puedes editar el código si hace falta.</p>
+            <label>Torre <input name="tower" value="${esc(d.tower || "")}" /></label>
+            <label>Piso <input name="floor" type="number" value="${d.floor ?? ""}" /></label>
+            <label>Tipo <input name="unitType" value="${esc(d.unitType || "")}" /></label>
+            <label>Coeficiente % <input name="coefficientPercent" type="number" step="0.0001" min="0" max="100" required value="${fmtCoef(d.coefficientPercent)}" /></label>
+            <label class="check"><input type="checkbox" name="isActive" ${d.isActive ? "checked" : ""} /> Unidad activa</label>
           </div>
           <p class="muted unit-hub-meta">Creada: ${esc(fmtDate(d.createdAtUtc))} · Actualizada: ${esc(fmtDate(d.updatedAtUtc))}</p>
           <p class="units-coef-line">Coeficiente registrado: <strong>${fmtCoef(d.coefficientPercent)} %</strong></p>
           <p id="unit-hub-inline-error" class="field-error" hidden role="alert"></p>
         </form>`;
-      foot.innerHTML = canManage()
-        ? `<button type="button" class="btn btn-secondary" data-close-hub>Cerrar</button>
-           <button type="submit" form="form-unit-hub" class="btn btn-primary" id="btn-save-unit-hub">Guardar cambios</button>`
-        : `<button type="button" class="btn btn-secondary" data-close-hub>Cerrar</button>`;
+      foot.innerHTML = `<button type="button" class="btn btn-secondary" data-cancel-unit-edit>Cancelar</button>
+           <button type="submit" form="form-unit-hub" class="btn btn-primary" id="btn-save-unit-hub">Guardar cambios</button>`;
       $("#form-unit-hub")?.addEventListener("submit", onSaveUnit);
+      $("[data-cancel-unit-edit]", foot)?.addEventListener("click", () => {
+        modalMode = "view";
+        renderModalBody();
+      });
+      }
+      $("[data-close-hub]", foot)?.addEventListener("click", closeUnitModal);
     } else if (modalTab === "owner") {
       const shareTotal = active.reduce((s, o) => s + Number(o.sharePercent || 0), 0);
       if (!active.length) {

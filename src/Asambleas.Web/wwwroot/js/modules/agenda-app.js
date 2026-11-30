@@ -7,7 +7,7 @@ import { ensureAssemblyIdInUrl } from "./assembly-context.js";
 import { bootIaPage } from "./ia-page.js?v=nav1";
 import { mountReadinessActionBar } from "./readiness-actions.js?v=agenda-return1";
 import { isReadinessReturnContext } from "./return-context.js";
-import { startHybridShell } from "./hybrid-router.js?v=nav1";
+import { startHybridShell } from "./hybrid-router.js?v=pres1";
 
 let assemblyId = assemblyIdFromUrl();
 let dirty = false;

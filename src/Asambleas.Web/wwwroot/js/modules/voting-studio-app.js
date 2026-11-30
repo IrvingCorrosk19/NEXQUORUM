@@ -12,7 +12,7 @@ import { readIaContext } from "./ia-context.js";
 import { phHref } from "./ia-nav.js?v=nav1";
 import { openMotionImportWizard } from "./motion-import.js";
 import { openAgendaPointDialog } from "./agenda-point-dialog.js?v=vps12";
-import { startHybridShell } from "./hybrid-router.js?v=nav1";
+import { startHybridShell } from "./hybrid-router.js?v=pres1";
 
 const showLoader = (msg) => showGlobalLoader(msg, { immediate: true });
 const hideLoader = () => hideGlobalLoader();

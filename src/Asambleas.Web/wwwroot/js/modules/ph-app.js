@@ -7,8 +7,8 @@ import { formatDateTime, confirmDialog, notify } from "./ui.js?v=cancel-label1";
 import { AppFeedback } from "./app-feedback.js";
 import { bindStickyForm } from "./ux-forms.js";
 import { runWithButton, startTopProgress, stopTopProgress } from "./loading.js";
-import { startHybridShell } from "./hybrid-router.js?v=nav1";
-import { createUnitsHub } from "./ph-units-hub.js?v=vps8";
+import { startHybridShell } from "./hybrid-router.js?v=pres1";
+import { createUnitsHub } from "./ph-units-hub.js?v=pres1";
 import { coefficientRollupCopy, formatCoefficientAmount } from "./coefficient-rollup.js";
 import { bindSheetViewport, createQueryGuard, rememberOpener, restoreOpener, trapFocus, wireSheetKeyboard, applyTestHooks, lockPageScroll, scrollFieldIntoSheet } from "./query-guard.js?v=polish11";
 
@@ -1978,7 +1978,7 @@ async function showUnit(unitId) {
               <button type="button" class="btn btn-ghost" data-save-share="${o.ownershipId}">Guardar %</button>
               <span class="muted">${formatDate(o.effectiveFromUtc)} → actual</span>
               <button type="button" class="btn btn-secondary" data-transfer="${o.ownershipId}" data-unit="${detail.unitId}" data-owner-name="${escapeHtml(o.ownerDisplayName)}" data-unit-code="${escapeHtml(detail.unitCode)}">Transferir</button>
-              <button type="button" class="btn btn-ghost" data-end-unit-own="${o.ownershipId}">Finalizar</button>
+              <button type="button" class="btn btn-ghost" data-end-unit-own="${o.ownershipId}">Finalizar vinculación</button>
             </li>`
           )
           .join("")
@@ -2024,9 +2024,9 @@ async function showUnit(unitId) {
     btn.addEventListener("click", async () => {
       if (
         !(await confirmDialog({
-          title: "Finalizar titularidad",
-          body: "¿Finalizar esta titularidad? El historial de la unidad se conserva.",
-          confirmLabel: "Finalizar",
+          title: "Finalizar vinculación",
+          body: "¿Finalizar esta vinculación? La fecha de cierre es hoy y el historial de la unidad se conserva.",
+          confirmLabel: "Finalizar vinculación",
           danger: true
         }))
       )
@@ -2959,8 +2959,8 @@ async function showOwner(ownerId, opts = {}) {
       <ul class="owner-units-list">${(o.units || [])
         .map(
           (u) =>
-            `<li>${escapeHtml(u.unitCode)} · ${Number(u.unitCoefficientPercent).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 4 })}% · participación ${Math.round(Number(u.sharePercent))}%
-            ${u.isActive && canAdministerCurrentPh() ? `<button type="button" class="btn btn-ghost btn-sm" data-end-own="${u.ownershipId}">Finalizar</button>` : u.isActive ? "" : " · histórico"}</li>`
+            `<li>${escapeHtml(u.unitCode)} · ${Number(u.unitCoefficientPercent).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 4 })}% · participación ${Math.round(Number(u.sharePercent))}% · desde ${escapeHtml(formatDate(u.effectiveFromUtc))}${u.effectiveToUtc ? ` hasta ${escapeHtml(formatDate(u.effectiveToUtc))}` : u.isActive ? " · vigente" : ""}
+            ${u.isActive && canAdministerCurrentPh() ? `<button type="button" class="btn btn-ghost btn-sm" data-end-own="${u.ownershipId}">Finalizar vinculación</button>` : u.isActive ? "" : " · histórico"}</li>`
         )
         .join("") || "<li>Sin unidades</li>"}</ul>
       ${linkFormHtml}
@@ -2969,24 +2969,21 @@ async function showOwner(ownerId, opts = {}) {
       <h3>Acceso</h3>
       <div class="sheet-kv"><span>Estado</span><span class="badge badge-access">${escapeHtml(platformAccessLabel(access))}</span></div>
       <div class="sheet-kv"><span>Invitación expira</span><span>${escapeHtml(expires)}</span></div>
+      ${canInvite ? `<button type="button" class="btn btn-secondary" data-invite-detail="${o.id}">${escapeHtml(inviteLabel)}</button>` : ""}
     </section>
   `;
   const canEdit = canAdministerCurrentPh();
+  const sensitive = [
+    access === "Active"
+      ? `<button type="button" class="btn btn-secondary" data-reset-password-detail="${o.id}">Enviar restablecimiento</button>`
+      : "",
+    inactive
+      ? `<button type="button" class="btn btn-secondary" data-reactivate-owner="${o.id}">Reactivar</button>`
+      : `<button type="button" class="btn btn-secondary" data-deactivate-owner="${o.id}">Desactivar</button>`,
+    canEdit ? `<button type="button" class="btn btn-ghost owner-action-bar__danger" data-delete-owner="${o.id}">Eliminar…</button>` : ""
+  ].filter(Boolean);
   $("#owner-sheet-foot").innerHTML = `
-    <div class="owner-sheet__access">
-      ${canInvite ? `<button type="button" class="btn btn-secondary" data-invite-detail="${o.id}">${escapeHtml(inviteLabel)}</button>` : ""}
-      ${
-        access === "Active"
-          ? `<button type="button" class="btn btn-secondary" data-reset-password-detail="${o.id}">Enviar restablecimiento</button>`
-          : ""
-      }
-      ${
-        inactive
-          ? `<button type="button" class="btn btn-secondary" data-reactivate-owner="${o.id}">Reactivar</button>`
-          : `<button type="button" class="btn btn-secondary" data-deactivate-owner="${o.id}">Desactivar</button>`
-      }
-      ${canEdit ? `<button type="button" class="btn btn-ghost owner-action-bar__danger" data-delete-owner="${o.id}">Eliminar…</button>` : ""}
-    </div>
+    ${sensitive.length ? `<details class="owner-sheet__sensitive"><summary>Acciones sensibles</summary><div class="owner-sheet__access">${sensitive.join("")}</div></details>` : ""}
     <div class="owner-sheet__primary">
       <button type="button" class="btn btn-secondary" data-owner-sheet-close>Cerrar</button>
       ${canEdit ? `<button type="button" class="btn btn-primary" data-edit-owner="${o.id}">Editar</button>` : ""}
@@ -3007,6 +3004,9 @@ async function showOwner(ownerId, opts = {}) {
   footer.querySelectorAll("[data-delete-owner]").forEach((btn) =>
     btn.addEventListener("click", () => deleteOwner(btn.dataset.deleteOwner))
   );
+  body.querySelectorAll("[data-invite-detail]").forEach((btn) =>
+    btn.addEventListener("click", () => inviteOwner(btn.dataset.inviteDetail, btn))
+  );
   footer.querySelectorAll("[data-invite-detail]").forEach((btn) =>
     btn.addEventListener("click", () => inviteOwner(btn.dataset.inviteDetail, btn))
   );
@@ -3015,12 +3015,14 @@ async function showOwner(ownerId, opts = {}) {
   );
   body.querySelectorAll("[data-end-own]").forEach((btn) =>
     btn.addEventListener("click", async () => {
-      const ok = await confirmDialog({
-        title: "Finalizar vínculo",
-        body: "La unidad dejará de estar activa para este propietario. El historial se conserva.",
-        confirmLabel: "Finalizar",
-        danger: true
-      });
+    const unit = (o.units || []).find((x) => String(x.ownershipId) === String(btn.dataset.endOwn));
+    const since = unit?.effectiveFromUtc ? ` Vigente desde ${formatDate(unit.effectiveFromUtc)}.` : "";
+    const ok = await confirmDialog({
+      title: "Finalizar vinculación",
+      body: `La unidad dejará de estar activa para este propietario.${since} La fecha de cierre es hoy y el historial se conserva.`,
+      confirmLabel: "Finalizar vinculación",
+      danger: true
+    });
       if (!ok) return;
       await api(`/api/ph/${currentPhId}/ownerships/${btn.dataset.endOwn}/end`, { method: "POST" });
       AppFeedback.success("La relación quedó en histórico.", { title: "Relación finalizada" });
@@ -3497,7 +3499,7 @@ async function openRosterImport() {
     AppFeedback.warning("Seleccione un PH primero.", { title: "PH requerido" });
     return;
   }
-    const { openPhRosterImportWizard } = await import("./ph-roster-import.js?v=polish9");
+    const { openPhRosterImportWizard } = await import("./ph-roster-import.js?v=pres1");
   openPhRosterImportWizard({
     phId: currentPhId,
     phName: currentPh?.name || "",

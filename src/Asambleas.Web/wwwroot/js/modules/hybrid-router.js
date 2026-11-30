@@ -27,19 +27,19 @@ function canSoftPair(from, to) {
 }
 
 const MODULE_LOADERS = {
-  "dashboard.html": () => import("./dashboard-app.js?v=nav1"),
-  "ph.html": () => import("./ph-app.js?v=nav1"),
-  "calendar.html": () => import("./calendar-app.js?v=nav1"),
-  "agenda.html": () => import("./agenda-app.js?v=nav1"),
-  "checkin.html": () => import("./checkin-app.js?v=nav1"),
-  "voting-studio.html": () => import("./voting-studio-app.js?v=nav1"),
-  "owner.html": () => import("./owner-portal-app.js?v=nav1")
+  "dashboard.html": () => import("./dashboard-app.js?v=pres1"),
+  "ph.html": () => import("./ph-app.js?v=pres1"),
+  "calendar.html": () => import("./calendar-app.js?v=pres1"),
+  "agenda.html": () => import("./agenda-app.js?v=pres1"),
+  "checkin.html": () => import("./checkin-app.js?v=pres1"),
+  "voting-studio.html": () => import("./voting-studio-app.js?v=pres1"),
+  "owner.html": () => import("./owner-portal-app.js?v=pres1")
 };
 
 const PAGE_STYLES = {
   "dashboard.html": ["/css/ia.css?v=open-desk1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
   "ph.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/ph.css?v=units-hub4", "/css/ph-roster-import.css?v=pri1", "/css/ph-tabler.css?v=polish12"],
-  "calendar.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/calendar.css?v=polish8", "/css/ph-tabler.css?v=polish12"],
+  "calendar.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/calendar.css?v=pres1", "/css/ph-tabler.css?v=polish12"],
   "agenda.html": ["/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
   "checkin.html": ["/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
   "voting-studio.html": ["/css/voting-studio.css?v=vs1", "/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],

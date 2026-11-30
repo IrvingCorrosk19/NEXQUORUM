@@ -192,6 +192,7 @@
 .status-pill.CANCELLED { opacity: 0.7; text-decoration: line-through; }
 .status-pill.COMPLETED { color: var(--text-muted); }
 .status-pill.READY, .status-pill.CONVOKED { border-color: var(--brand-teal-500); color: var(--brand-teal-300); }
+.cal-open { display: inline-block; margin-top: 0.2rem; font-size: 0.75rem; font-weight: 700; color: var(--brand-teal-300); }
 .calendar-empty {
   text-align: center; padding: 3rem 1.5rem; border: 1px dashed var(--border-default); border-radius: 0.75rem;
   color: var(--text-secondary);

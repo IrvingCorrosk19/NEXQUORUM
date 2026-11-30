@@ -8,7 +8,7 @@ import { bootIaPage } from "./ia-page.js?v=nav1";
 import { iconSvg } from "./tabler-icons.js?v=idn2";
 import { mountIaShell, phHref } from "./ia-nav.js?v=nav1";
 import { writeIaContext } from "./ia-context.js";
-import { startHybridShell } from "./hybrid-router.js?v=nav1";
+import { startHybridShell } from "./hybrid-router.js?v=pres1";
 import { runWithButton } from "./loading.js";
 import { bindSheetViewport, createQueryGuard, rememberOpener, restoreOpener, trapFocus, wireSheetKeyboard, lockPageScroll, applyTestHooks } from "./query-guard.js?v=polish9b";
 import { assemblyLabel } from "./assembly-labels.js";
@@ -157,6 +157,7 @@ function rangeForView() {
 }
 
 async function loadEvents() {
+  saveCalendarView();
   const token = query.next();
   const phId = state.phId;
   const { from, to, label } = rangeForView();
@@ -317,9 +318,9 @@ function renderMonth() {
       ${schedulable ? `<span class="cal-day-hint" aria-hidden="true">+ Nueva</span>` : ""}
       ${items
         .map(
-          (e) => `<button type="button" class="cal-chip" data-id="${e.assemblyId}">
+          (e) => `<button type="button" class="cal-chip" data-id="${e.assemblyId}" aria-label="Abrir detalle de ${escapeHtml(e.title)}">
         <span class="t">${escapeHtml(timeShort(e.scheduledAtUtc, e.timeZoneId))} · ${escapeHtml(e.title)}</span>
-        <span class="s">${escapeHtml(e.propertyHorizontalName)}</span>
+        <span class="s">${escapeHtml(e.propertyHorizontalName)} · Abrir</span>
       </button>`
         )
         .join("")}
@@ -350,8 +351,8 @@ function renderWeek() {
       <strong>${day.toLocaleDateString("es-PA", { weekday: "short", day: "numeric", timeZone: "UTC" })}</strong>
       ${items
         .map(
-          (e) => `<button type="button" class="cal-chip" data-id="${e.assemblyId}" style="margin-top:0.35rem">
-        <span class="t">${escapeHtml(timeShort(e.scheduledAtUtc, e.timeZoneId))}</span>
+          (e) => `<button type="button" class="cal-chip" data-id="${e.assemblyId}" style="margin-top:0.35rem" aria-label="Abrir detalle de ${escapeHtml(e.title)}">
+        <span class="t">${escapeHtml(timeShort(e.scheduledAtUtc, e.timeZoneId))} · Abrir</span>
         <span class="s">${escapeHtml(e.title)}</span>
       </button>`
         )
@@ -390,12 +391,13 @@ function renderAgenda() {
   for (const [day, items] of groups) {
     html += `<section class="cal-agenda-group"><h3>${escapeHtml(day)}</h3>`;
     for (const e of items) {
-      html += `<article class="cal-agenda-item" tabindex="0" data-id="${e.assemblyId}">
+      html += `<article class="cal-agenda-item" tabindex="0" role="button" data-id="${e.assemblyId}" aria-label="Abrir detalle de ${escapeHtml(e.title)}">
         <div class="time">${escapeHtml(timeShort(e.scheduledAtUtc, e.timeZoneId))}</div>
         <div>
           <strong>${escapeHtml(e.title)}</strong>
           <div class="muted">${escapeHtml(e.propertyHorizontalName)} · ${escapeHtml(e.modality)}</div>
-          <div class="muted">${escapeHtml(e.countdownLabel || "")}</div>
+          ${repeatsStatus(e.countdownLabel, assemblyLabel(e.calendarStatus)) ? "" : `<div class="muted">${escapeHtml(e.countdownLabel || "")}</div>`}
+          <span class="cal-open">Abrir</span>
         </div>
         <span class="status-pill ${escapeHtml(e.calendarStatus)}">${escapeHtml(assemblyLabel(e.calendarStatus))}</span>
       </article>`;
@@ -498,10 +500,10 @@ async function openEvent(id) {
       <div><strong>${escapeHtml(ev.propertyHorizontalName)}</strong></div>
       <div>${escapeHtml(formatInTz(ev.scheduledAtUtc, ev.timeZoneId))}</div>
       <div>Modalidad: <strong>${escapeHtml(ev.modality)}</strong></div>
-      <div>Estado: <strong>${escapeHtml(assemblyLabel(ev.status))}</strong>${ev.wasRescheduled ? " · Reprogramada" : ""}</div>
+      ${repeatsStatus(assemblyLabel(ev.status), assemblyLabel(ev.calendarStatus)) && !(ev.wasRescheduled && ev.calendarStatus !== "RESCHEDULED") ? "" : `<div>Estado: <strong>${escapeHtml(assemblyLabel(ev.status))}</strong>${ev.wasRescheduled && ev.calendarStatus !== "RESCHEDULED" ? " · Reprogramada" : ""}</div>`}
       <div>Convocatoria: <strong>${escapeHtml(assemblyLabel(ev.convocationStatus || "Pendiente"))}</strong></div>
       <div>Confirmados: <strong>${ev.confirmedCount}</strong> / ${ev.participantCount}</div>
-      <div>${escapeHtml(ev.countdownLabel || "")}</div>
+      ${repeatsStatus(ev.countdownLabel, assemblyLabel(ev.calendarStatus)) ? "" : `<div>${escapeHtml(ev.countdownLabel || "")}</div>`}
       ${ev.locationText ? `<div>Ubicación: ${escapeHtml(ev.locationText)}</div>` : ""}`;
     const actions = [];
     actions.push(`<a class="btn btn-secondary" href="/dashboard.html?assemblyId=${ev.assemblyId}">Ver asamblea</a>`);
@@ -1033,6 +1035,47 @@ function showScheduleSuccess(created, ph, fallbackEndIso) {
   openDialog("schedule-success-dialog");
 }
 
+const CALENDAR_VIEW_KEY = "asambleas-calendar-view";
+
+function saveCalendarView() {
+  try {
+    sessionStorage.setItem(
+      CALENDAR_VIEW_KEY,
+      JSON.stringify({
+        phId: state.phId || "",
+        view: state.view,
+        cursor: state.cursor?.toISOString?.() || "",
+        status: qs("#filter-status")?.value || "",
+        modality: qs("#filter-modality")?.value || ""
+      })
+    );
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function restoreCalendarView() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CALENDAR_VIEW_KEY) || "null");
+    if (!saved) return;
+    if (saved.phId && state.phId && String(saved.phId) !== String(state.phId)) return;
+    if (["month", "week", "agenda", "upcoming"].includes(saved.view)) state.view = saved.view;
+    const cursor = saved.cursor ? new Date(saved.cursor) : null;
+    if (cursor && !Number.isNaN(cursor.getTime())) state.cursor = cursor;
+    if (qs("#filter-status") && saved.status != null) qs("#filter-status").value = saved.status;
+    if (qs("#filter-modality") && saved.modality != null) qs("#filter-modality").value = saved.modality;
+  } catch {
+    /* ignore a stale snapshot */
+  }
+}
+
+function repeatsStatus(countdown, statusLabel) {
+  const left = String(countdown || "").trim().toLocaleLowerCase("es");
+  const right = String(statusLabel || "").trim().toLocaleLowerCase("es");
+  if (!left || !right) return false;
+  return left === right || left === "en vivo" && right === "en vivo";
+}
+
 function wireChrome() {
   chromeAbort?.abort();
   chromeAbort = new AbortController();
@@ -1375,6 +1418,7 @@ async function init() {
     else scheduleBtn.remove();
   }
 
+  restoreCalendarView();
   document.querySelectorAll(".view-toggle [data-view]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   });
@@ -1439,6 +1483,7 @@ export async function mount(ctx = {}) {
 }
 
 export async function unmount() {
+  saveCalendarView();
   state.mounted = false;
   chromeAbort?.abort();
   chromeAbort = null;
