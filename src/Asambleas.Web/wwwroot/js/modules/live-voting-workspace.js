@@ -277,10 +277,18 @@ export function createLiveVotingWorkspace({
     `;
 
     if (!manage) return;
-    host.querySelectorAll("[data-lq]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const action = btn.getAttribute("data-lq");
-        const id = btn.getAttribute("data-id");
+    if (host.dataset.lqBound === "1") return;
+    host.dataset.lqBound = "1";
+    host.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-lq]");
+      if (!btn || !host.contains(btn) || btn.disabled) return;
+      const action = btn.getAttribute("data-lq");
+      const id = btn.getAttribute("data-id") || "";
+      const key = `${action}:${id}`;
+      if (host.dataset.lqBusy) return;
+      host.dataset.lqBusy = key;
+      btn.disabled = true;
+      void (async () => {
         try {
           if (action === "archive") await archiveMotion(id);
           if (action === "up" || action === "down") await moveMotion(id, action);
@@ -288,10 +296,23 @@ export function createLiveVotingWorkspace({
           if (action === "open") await openMotionVoting(id);
           if (action === "close") await closeActiveVoting();
         } catch (err) {
-          showToast(mapMotionActionError(err), "error");
+          showActionError(mapMotionActionError(err));
+        } finally {
+          if (host.dataset.lqBusy === key) delete host.dataset.lqBusy;
+          if (btn.isConnected) btn.disabled = false;
         }
-      });
+      })();
     });
+  }
+
+  function showActionError(message) {
+    const text = String(message || "").trim();
+    if (!text) return;
+    const visible = [...document.querySelectorAll(".toast")].some((el) =>
+      el.textContent.replace(/\s+/g, " ").includes(text)
+    );
+    if (visible) return;
+    showToast(text, "error");
   }
 
   async function archiveMotion(motionId) {
@@ -377,19 +398,20 @@ export function createLiveVotingWorkspace({
     showGlobalLoader("Presentando pregunta…", { immediate: true });
     try {
       invalidateCachedGet(`/api/assemblies/${getAssemblyId()}/`);
-      let motion = (getMotions() || []).find((m) => m.id === motionId);
-      if (!motion) {
-        const rows = await api(`/api/assemblies/${getAssemblyId()}/motions`);
-        motion = (Array.isArray(rows) ? rows : []).find((m) => (m.id || m.Id) === motionId);
-      }
+      const motion = await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}`);
+      const savedId = motion?.id || motion?.Id || motionId;
       const written = [motion?.questionText, motion?.body, motion?.title]
         .map((value) => String(value || "").trim())
         .sort((a, b) => b.length - a.length)[0] || "";
       if (written.length < 8) {
-        throw new Error("Escribe una pregunta válida antes de publicar.");
+        throw new Error(
+          written
+            ? `La pregunta guardada «${written}» tiene ${written.length} caracteres. Para presentarla hace falta un texto de al menos 8.`
+            : "Escribe una pregunta válida antes de publicar."
+        );
       }
       if (String(motion?.questionText || "").trim() !== written) {
-        await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}`, {
+        await api(`/api/assemblies/${getAssemblyId()}/motions/${savedId}`, {
           method: "PUT",
           body: {
             title: written.slice(0, 120),
@@ -399,11 +421,11 @@ export function createLiveVotingWorkspace({
         });
       }
       if (motion?.designStatus && motion.designStatus !== "Ready" && motion.designStatus !== "Published") {
-        await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}/publish`, { method: "POST" });
+        await api(`/api/assemblies/${getAssemblyId()}/motions/${savedId}/publish`, { method: "POST" });
       }
       await api(`/api/assemblies/${getAssemblyId()}/motions/present`, {
         method: "POST",
-        body: { motionId }
+        body: { motionId: savedId }
       });
       showToast("Pregunta presentada. Falta abrir la votación.", "success");
       await refreshRoom?.();
