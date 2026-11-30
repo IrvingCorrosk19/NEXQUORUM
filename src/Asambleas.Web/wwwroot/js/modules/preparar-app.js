@@ -123,7 +123,7 @@ async function applyReuse(targetId) {
   const sourceId = qs("#f-reuse")?.value;
   if (!sourceId || !targetId) return true;
   const marker = `${targetId}:${sourceId}`;
-  if (reuseAppliedKey === marker) return true;
+  if (reuseAppliedKey === marker && !copyVotes) return true;
   const copyAgenda = !!qs("#f-reuse-agenda")?.checked;
   const copyVotes = !!qs("#f-reuse-votes")?.checked;
   if (!copyAgenda && !copyVotes) return true;
@@ -132,35 +132,44 @@ async function applyReuse(targetId) {
   try {
     const existing = await api(`/api/assemblies/${targetId}/agenda`).catch(() => ({ items: [] }));
     const existingItems = existing.items || existing || [];
-    if (existingItems.length) {
-      reuseAppliedKey = marker;
-      sessionStorage.setItem("asambleas-prep-reuse", marker);
-      if (status) status.textContent = "Esta asamblea ya tiene agenda. No se duplicó la copia.";
-      return true;
-    }
     const sourceAgenda = await api(`/api/assemblies/${sourceId}/agenda`);
     const items = sourceAgenda.items || sourceAgenda || [];
     const map = new Map();
+    const createdId = (payload, code) => {
+      const rows = payload?.items || payload || [];
+      const found = [...rows].reverse().find((row) => row.code === code) || rows[rows.length - 1];
+      return found?.id || payload?.id || null;
+    };
     if (copyAgenda) {
       for (const [index, item] of items.entries()) {
+        const code = item.code || `P${index + 1}`;
+        const already = existingItems.find((row) => row.code === code);
+        if (already) {
+          map.set(String(item.id), already.id);
+          continue;
+        }
         const created = await api(`/api/assemblies/${targetId}/agenda`, {
           method: "POST",
-          body: { ordinal: index + 1, code: item.code || `P${index + 1}`, title: item.title || "Asunto" }
+          body: { ordinal: index + 1, code, title: item.title || "Asunto" }
         });
-        map.set(String(item.id), created.id || created.agendaItemId);
+        map.set(String(item.id), createdId(created, code));
       }
     }
     if (copyVotes && map.size) {
       const motions = await api(`/api/assemblies/${sourceId}/motions`).catch(() => []);
+      const currentMotions = await api(`/api/assemblies/${targetId}/motions`).catch(() => []);
       const rows = Array.isArray(motions) ? motions : motions.items || [];
+      const present = new Set((Array.isArray(currentMotions) ? currentMotions : currentMotions.items || []).map((row) => row.code));
       for (const motion of rows) {
+        const code = `${motion.code || "V"}-R`;
+        if (present.has(code)) continue;
         const agendaItemId = map.get(String(motion.agendaItemId));
         if (!agendaItemId) continue;
         await api(`/api/assemblies/${targetId}/motions`, {
           method: "POST",
           body: {
             agendaItemId,
-            code: `${motion.code || "V"}-R`,
+            code,
             title: motion.title || motion.questionText || "Votación",
             body: motion.body || motion.questionText || motion.title,
             questionText: motion.questionText || motion.body || motion.title,
