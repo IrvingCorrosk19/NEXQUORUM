@@ -10,6 +10,7 @@ using Asambleas.Application.Attendance;
 using Asambleas.Application.Common;
 using Asambleas.Application.Motion;
 using Asambleas.Application.Quorum;
+using Asambleas.Application.Security;
 using Asambleas.Application.Speaker;
 using Asambleas.Application.Voting;
 using Asambleas.Contracts.Assemblies;
@@ -147,7 +148,8 @@ public sealed class AssemblyEvidenceService
     /// <summary>Persist immutable minutes after Complete. Idempotent if already sealed.</summary>
     public async Task<AssemblyMinutesDocumentDto> SealMinutesAsync(
         Guid assemblyId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool requireCurrentSignature = false)
     {
         TenantGuard.EnsureAuthenticated(_currentTenant);
 
@@ -173,6 +175,17 @@ public sealed class AssemblyEvidenceService
         }
 
         var doc = await BuildMinutesDocumentAsync(assemblyId, cancellationToken);
+        if (requireCurrentSignature)
+        {
+            var signed = await LoadSignaturesAsync(assemblyId, doc.ContentHash, cancellationToken);
+            if (!signed.Any(item => item.AppliesToCurrentVersion))
+            {
+                throw new DomainException(
+                    "MINUTES_SIGNATURE_REQUIRED",
+                    "Falta una firma de esta versión antes de sellar. Firmar y sellar son pasos distintos.");
+            }
+        }
+
         var sealedCompleteness = doc.Completeness with
         {
             Status = "COMPLETE",
@@ -201,6 +214,249 @@ public sealed class AssemblyEvidenceService
             cancellationToken: cancellationToken);
 
         return sealedDoc;
+    }
+
+    public Task<MinutesSignatureStateDto> GetMinutesSignatureStateAsync(
+        Guid assemblyId,
+        CancellationToken cancellationToken = default) =>
+        BuildSignatureStateAsync(assemblyId, cancellationToken);
+
+    public async Task<MinutesSignatureStateDto> SignMinutesAsync(
+        Guid assemblyId,
+        CancellationToken cancellationToken = default)
+    {
+        var assembly = await LoadAssemblyAsync(assemblyId, cancellationToken);
+        if (assembly.Status != AssemblyStatus.Completed)
+        {
+            throw new DomainException(
+                "ASSEMBLY_NOT_COMPLETED",
+                "Solo se puede firmar el acta de una asamblea finalizada.");
+        }
+
+        if (IsMinutesSealed(assembly))
+        {
+            throw new DomainException(
+                "MINUTES_ALREADY_SEALED",
+                "El acta ya está sellada. Una firma nueva no modifica el acta sellada.");
+        }
+
+        if (!CanSignMinutes())
+        {
+            throw new DomainException("FORBIDDEN", "No está autorizado para firmar el acta.");
+        }
+
+        var userId = _currentTenant.UserId
+            ?? throw new DomainException("FORBIDDEN", "No está autorizado para firmar el acta.");
+        var doc = await BuildMinutesDocumentAsync(assemblyId, cancellationToken);
+        var hash = doc.ContentHash ?? "";
+        if (string.IsNullOrWhiteSpace(hash))
+        {
+            throw new DomainException("MINUTES_VERSION_MISSING", "No hay una versión del acta para firmar.");
+        }
+
+        var existing = await LoadSignaturesAsync(assemblyId, hash, cancellationToken);
+        if (existing.Any(item => item.UserId == userId && item.AppliesToCurrentVersion))
+        {
+            return await BuildSignatureStateAsync(assemblyId, cancellationToken);
+        }
+
+        var role = SignerRole(_currentTenant.Roles);
+        await _audit.WriteAsync(
+            AuditEventType.MinutesSigned,
+            assemblyId,
+            metadata: new
+            {
+                kind = "signature",
+                version = VersionLabel(hash),
+                contentHash = hash,
+                displayName = string.IsNullOrWhiteSpace(_currentTenant.DisplayName)
+                    ? "Firmante autorizado"
+                    : _currentTenant.DisplayName.Trim(),
+                role
+            },
+            cancellationToken: cancellationToken);
+
+        return await BuildSignatureStateAsync(assemblyId, cancellationToken);
+    }
+
+    public async Task<MinutesSignatureStateDto> SealReviewedMinutesAsync(
+        Guid assemblyId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!CanSealMinutes())
+        {
+            throw new DomainException("FORBIDDEN", "No está autorizado para sellar el acta.");
+        }
+
+        await SealMinutesAsync(assemblyId, cancellationToken, requireCurrentSignature: true);
+        return await BuildSignatureStateAsync(assemblyId, cancellationToken);
+    }
+
+    private async Task<MinutesSignatureStateDto> BuildSignatureStateAsync(
+        Guid assemblyId,
+        CancellationToken cancellationToken)
+    {
+        var assembly = await LoadAssemblyAsync(assemblyId, cancellationToken);
+        var sealedMinutes = IsMinutesSealed(assembly);
+        var hash = sealedMinutes
+            ? assembly.SealedMinutesHash ?? ""
+            : (await BuildMinutesDocumentAsync(assemblyId, cancellationToken)).ContentHash ?? "";
+        var signatures = await LoadSignaturesAsync(assemblyId, hash, cancellationToken);
+        var userId = _currentTenant.UserId;
+        var alreadySigned = userId is Guid uid
+            && signatures.Any(item => item.UserId == uid && item.AppliesToCurrentVersion);
+        var completed = assembly.Status == AssemblyStatus.Completed;
+        var currentSigned = signatures.Any(item => item.AppliesToCurrentVersion);
+
+        return new MinutesSignatureStateDto(
+            sealedMinutes,
+            CanSign: completed && !sealedMinutes && CanSignMinutes() && !alreadySigned,
+            CanSeal: completed && !sealedMinutes && CanSealMinutes() && currentSigned,
+            VersionLabel(hash),
+            hash,
+            assembly.SealedAtUtc,
+            signatures);
+    }
+
+    private async Task<Domain.Entities.Assembly> LoadAssemblyAsync(
+        Guid assemblyId,
+        CancellationToken cancellationToken)
+    {
+        TenantGuard.EnsureAuthenticated(_currentTenant);
+        var assembly = await _db.Assemblies
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == assemblyId, cancellationToken)
+            ?? throw new DomainException($"Assembly '{assemblyId}' was not found.");
+        TenantGuard.EnsureTenantMatch(_currentTenant, assembly.TenantId);
+        return assembly;
+    }
+
+    private async Task<IReadOnlyList<MinutesSignatureDto>> LoadSignaturesAsync(
+        Guid assemblyId,
+        string? currentHash,
+        CancellationToken cancellationToken)
+    {
+        var rows = await _db.AuditEvents
+            .AsNoTracking()
+            .Where(e => e.AssemblyId == assemblyId
+                && e.TenantId == _currentTenant.TenantId
+                && e.EventType == AuditEventType.MinutesSigned)
+            .OrderBy(e => e.OccurredAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var list = new List<MinutesSignatureDto>();
+        foreach (var row in rows)
+        {
+            if (row.UserId is not Guid userId)
+            {
+                continue;
+            }
+
+            var displayName = "Firmante autorizado";
+            var role = "Firmante";
+            var version = "";
+            var hash = "";
+            if (!string.IsNullOrWhiteSpace(row.MetadataJson))
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(row.MetadataJson);
+                    var root = document.RootElement;
+                    displayName = ReadJsonString(root, "displayName") ?? displayName;
+                    role = ReadJsonString(root, "role") ?? role;
+                    version = ReadJsonString(root, "version") ?? version;
+                    hash = ReadJsonString(root, "contentHash") ?? hash;
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                version = VersionLabel(hash);
+            }
+
+            list.Add(new MinutesSignatureDto(
+                userId,
+                displayName,
+                role,
+                row.OccurredAtUtc,
+                version,
+                hash,
+                !string.IsNullOrWhiteSpace(currentHash)
+                    && string.Equals(hash, currentHash, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return list;
+    }
+
+    private bool CanSignMinutes() =>
+        HasPermission(Permissions.ExpedienteView)
+        && (HasPermission(Permissions.AssemblyClose) || HasPermission(Permissions.AgendaManage));
+
+    private bool CanSealMinutes() => HasPermission(Permissions.AssemblyClose);
+
+    private bool HasPermission(string permission) =>
+        _currentTenant.Permissions.Any(item => string.Equals(item, permission, StringComparison.Ordinal));
+
+    private static bool IsMinutesSealed(Domain.Entities.Assembly assembly) =>
+        !string.IsNullOrWhiteSpace(assembly.SealedMinutesHash)
+        && !string.IsNullOrWhiteSpace(assembly.SealedMinutesJson);
+
+    private static string SignerRole(IReadOnlyList<string> roles)
+    {
+        string[] order =
+        [
+            Roles.AssemblyPresident,
+            Roles.AssemblySecretary,
+            Roles.PHAdmin,
+            Roles.TenantAdmin,
+            Roles.PlatformAdmin
+        ];
+        foreach (var role in order)
+        {
+            if (roles.Any(item => string.Equals(item, role, StringComparison.OrdinalIgnoreCase)))
+            {
+                return role switch
+                {
+                    Roles.AssemblyPresident => "Presidente",
+                    Roles.AssemblySecretary => "Secretario",
+                    Roles.PHAdmin => "Administrador de la propiedad",
+                    _ => "Administrador"
+                };
+            }
+        }
+
+        return "Firmante autorizado";
+    }
+
+    private static string VersionLabel(string? hash)
+    {
+        var clean = (hash ?? "").Trim();
+        if (clean.Length == 0)
+        {
+            return "";
+        }
+
+        return clean.Length <= 12 ? clean : clean[..12];
+    }
+
+    private static string? ReadJsonString(JsonElement root, string name)
+    {
+        if (root.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String)
+        {
+            return found.GetString();
+        }
+
+        var pascal = char.ToUpperInvariant(name[0]) + name[1..];
+        if (root.TryGetProperty(pascal, out found) && found.ValueKind == JsonValueKind.String)
+        {
+            return found.GetString();
+        }
+
+        return null;
     }
 
     private async Task<AssemblyMinutesDocumentDto> BuildMinutesDocumentAsync(

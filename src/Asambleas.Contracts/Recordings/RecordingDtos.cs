@@ -43,7 +43,8 @@ public sealed record SessionExpedienteDto(
     bool CanDownloadEvidencePackage,
     bool CanControlRecording,
     IReadOnlyList<SessionTimelineEventDto> Timeline,
-    bool MinutesSealed = false);
+    bool MinutesSealed = false,
+    bool CanReviewMinutes = false);
 
 public sealed record SessionTimelineEventDto(
     DateTimeOffset OccurredAtUtc,

@@ -633,7 +633,11 @@ public sealed class RecordingService
             CanDownloadEvidencePackage: canDownloadDocs,
             CanControlRecording: HasPermission(Permissions.RecordingControl),
             timeline,
-            MinutesSealed: !string.IsNullOrWhiteSpace(assembly.SealedMinutesHash));
+            MinutesSealed: !string.IsNullOrWhiteSpace(assembly.SealedMinutesHash),
+            CanReviewMinutes: assembly.Status == AssemblyStatus.Completed
+                && string.IsNullOrWhiteSpace(assembly.SealedMinutesHash)
+                && HasPermission(Permissions.ExpedienteView)
+                && (HasPermission(Permissions.AssemblyClose) || HasPermission(Permissions.AgendaManage)));
     }
 
     public async Task AuthorizePlayOrDownloadAsync(
@@ -1327,6 +1331,7 @@ public sealed class RecordingService
         AuditEventType.VoteCast => "Voto emitido",
         AuditEventType.VoteAccepted => "Voto aceptado",
         AuditEventType.VotingCancelled => "Votación anulada",
+        AuditEventType.MinutesSigned => "Acta firmada",
         AuditEventType.MinutesSealed => "Acta sellada",
         AuditEventType.EvidencePackageGenerated => "Paquete de evidencias generado",
         AuditEventType.ParticipantAccredited => "Participante acreditado",

@@ -93,3 +93,21 @@ public sealed record AssemblyMinutesDocumentDto(
     bool IsSealed = false,
     IReadOnlyList<RepresentationEvidenceDto>? AbsentHolders = null,
     IReadOnlyList<AssemblyMinutesMotionEntryDto>? UnvotedMotions = null);
+
+public sealed record MinutesSignatureDto(
+    Guid UserId,
+    string DisplayName,
+    string Role,
+    DateTimeOffset SignedAtUtc,
+    string Version,
+    string ContentHash,
+    bool AppliesToCurrentVersion);
+
+public sealed record MinutesSignatureStateDto(
+    bool IsSealed,
+    bool CanSign,
+    bool CanSeal,
+    string Version,
+    string ContentHash,
+    DateTimeOffset? SealedAtUtc,
+    IReadOnlyList<MinutesSignatureDto> Signatures);

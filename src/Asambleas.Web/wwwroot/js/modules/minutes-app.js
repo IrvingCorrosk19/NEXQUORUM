@@ -1,6 +1,7 @@
+import { api } from "./api.js";
 import { me } from "./auth.js";
 import { initI18n, t } from "../i18n/i18n.js?v=labels-es1";
-import { assemblyIdFromUrl, escapeHtml, formatDateTime, qs } from "./ui.js";
+import { assemblyIdFromUrl, confirmDialog, escapeHtml, formatDateTime, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
 import { getMinutes } from "./room-state.js";
 import { bootIaPage } from "./ia-page.js?v=flow5";
@@ -41,7 +42,7 @@ function renderMotionFacts(entries) {
     .join("");
 }
 
-function renderMinutes(data) {
+async function renderMinutes(data) {
   const root = qs("#minutes-root");
   if (!data) {
     root.innerHTML = `<div class="empty-state">${escapeHtml(t("minutes.empty"))}</div>`;
@@ -73,6 +74,7 @@ function renderMinutes(data) {
       <p class="muted">${escapeHtml(formatDateTime(data.scheduledAtUtc))} · ${escapeHtml(assemblyLabel(data.modality))} · ${escapeHtml(assemblyLabel(data.status))}</p>
       <p><span class="badge ${documentState.tone === "success" ? "badge-success" : documentState.tone === "warning" ? "badge-warn" : documentState.tone === "error" ? "badge-danger" : "badge-info"}">${escapeHtml(documentState.label)}</span></p>
       <p class="muted">${escapeHtml(documentState.detail)}</p>
+      <div id="minutes-signature" class="minutes-signature no-print"></div>
       <details class="minutes-technical">
         <summary>Detalle técnico</summary>
         <p>Identificador: ${escapeHtml(data.documentId || "Sin identificador")}</p>
@@ -175,6 +177,93 @@ function renderMinutes(data) {
     </section>
   `;
   revealRequestedMotion();
+  await renderSignaturePanel(data);
+}
+
+function signatureRows(items) {
+  if (!items?.length) return "<p class=\"muted\">Todavía no hay firmas de esta acta.</p>";
+  return `<ul>${items.map((item) => {
+    const scope = item.appliesToCurrentVersion ? "Esta versión" : `Versión ${item.version || "anterior"}`;
+    return `<li><strong>${escapeHtml(item.displayName || "Firmante")}</strong> · ${escapeHtml(item.role || "Firmante")} · ${escapeHtml(formatDateTime(item.signedAtUtc) || "—")} · ${escapeHtml(scope)}</li>`;
+  }).join("")}</ul>`;
+}
+
+async function renderSignaturePanel(minutes) {
+  const host = qs("#minutes-signature");
+  if (!host || !assemblyId) return;
+  let state = null;
+  try {
+    state = await api(`/api/assemblies/${assemblyId}/minutes/signature`);
+  } catch {
+    host.innerHTML = "";
+    return;
+  }
+
+  const sealed = state.isSealed === true || minutes?.isSealed === true;
+  const version = state.version ? `Versión ${state.version}` : "Versión no disponible";
+  const signedAt = state.sealedAtUtc ? formatDateTime(state.sealedAtUtc) : "";
+  let actions = "";
+  if (!sealed && state.canSign) {
+    actions += `<button type="button" class="btn btn-primary" id="btn-sign-minutes">Firmar acta</button>`;
+  }
+  if (!sealed && state.canSeal) {
+    actions += `<button type="button" class="btn btn-secondary" id="btn-seal-minutes">Sellar acta</button>`;
+  }
+  const note = sealed
+    ? (state.signatures?.length
+      ? `El acta está sellada${signedAt ? ` desde ${signedAt}` : ""}. La firma y el sellado quedan registrados por separado.`
+      : "El acta está sellada. No hay una firma registrada aparte del sellado.")
+    : "Firmar registra su identidad, la fecha y esta versión. Sellar congela el acta y es un paso distinto.";
+
+  host.innerHTML = `
+    <section class="minutes-sign-box" aria-label="Firma del acta">
+      <h3>Firma del acta</h3>
+      <p>${escapeHtml(version)}</p>
+      <p class="muted">${escapeHtml(note)}</p>
+      ${signatureRows(state.signatures)}
+      ${actions ? `<p class="minutes-sign-actions">${actions}</p>` : ""}
+    </section>`;
+
+  host.querySelector("#btn-sign-minutes")?.addEventListener("click", () => signMinutes(host));
+  host.querySelector("#btn-seal-minutes")?.addEventListener("click", () => sealMinutes(host));
+}
+
+async function reloadMinutes() {
+  const result = await getMinutes(assemblyId);
+  if (!result.ok) throw new Error(result.message || "No se pudo actualizar el acta.");
+  renderMinutes(result.data);
+}
+
+async function signMinutes(host) {
+  const button = host.querySelector("#btn-sign-minutes");
+  if (button) button.disabled = true;
+  try {
+    await api(`/api/assemblies/${assemblyId}/minutes/sign`, { method: "POST" });
+    showToast("Firma registrada. El acta todavía no está sellada.", "success");
+    await reloadMinutes();
+  } catch (error) {
+    if (button) button.disabled = false;
+    showError(error.message || "No se pudo firmar el acta.");
+  }
+}
+
+async function sealMinutes(host) {
+  const ok = await confirmDialog({
+    title: "Sellar acta",
+    body: "Sellar congela esta versión. No sustituye la firma ya registrada.",
+    confirmLabel: "Sellar acta"
+  });
+  if (!ok) return;
+  const button = host.querySelector("#btn-seal-minutes");
+  if (button) button.disabled = true;
+  try {
+    await api(`/api/assemblies/${assemblyId}/minutes/seal`, { method: "POST" });
+    showToast("Acta sellada.", "success");
+    await reloadMinutes();
+  } catch (error) {
+    if (button) button.disabled = false;
+    showError(error.message || "No se pudo sellar el acta.");
+  }
 }
 
 function revealRequestedMotion() {

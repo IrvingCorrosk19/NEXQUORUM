@@ -289,6 +289,21 @@ function renderDocumentSections(data) {
     lifeEl.hidden = false;
     lifeEl.dataset.tone = lifecycle.tone || "info";
     lifeEl.textContent = `${lifecycle.label}. ${lifecycle.detail}`;
+    let action = qs("#doc-lifecycle-action");
+    if (!action) {
+      action = document.createElement("p");
+      action.id = "doc-lifecycle-action";
+      action.className = "exp-lifecycle-action";
+      lifeEl.insertAdjacentElement("afterend", action);
+    }
+    const unsealed = data?.status === "Completed" && data?.minutesSealed !== true;
+    if (unsealed && data?.canReviewMinutes === true && assemblyId) {
+      action.hidden = false;
+      action.innerHTML = `<a class="btn btn-primary" href="/minutes.html?assemblyId=${encodeURIComponent(assemblyId)}">Revisar y firmar acta</a>`;
+    } else {
+      action.hidden = true;
+      action.replaceChildren();
+    }
   }
 
   const recCount = (data.recordings || []).length;

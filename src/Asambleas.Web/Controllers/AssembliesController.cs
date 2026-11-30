@@ -59,6 +59,21 @@ public sealed class AssembliesController : ControllerBase
     public Task<AssemblyMinutesDocumentDto> Minutes(Guid assemblyId, CancellationToken cancellationToken) =>
         _room.GetMinutesDocumentAsync(assemblyId, cancellationToken);
 
+    [HttpGet("{assemblyId:guid}/minutes/signature")]
+    [Authorize(Policy = Permissions.AssemblyView)]
+    public Task<MinutesSignatureStateDto> MinutesSignature(Guid assemblyId, CancellationToken cancellationToken) =>
+        _evidence.GetMinutesSignatureStateAsync(assemblyId, cancellationToken);
+
+    [HttpPost("{assemblyId:guid}/minutes/sign")]
+    [Authorize(Policy = Permissions.ExpedienteView)]
+    public Task<MinutesSignatureStateDto> SignMinutes(Guid assemblyId, CancellationToken cancellationToken) =>
+        _evidence.SignMinutesAsync(assemblyId, cancellationToken);
+
+    [HttpPost("{assemblyId:guid}/minutes/seal")]
+    [Authorize(Policy = Permissions.AssemblyClose)]
+    public Task<MinutesSignatureStateDto> SealReviewedMinutes(Guid assemblyId, CancellationToken cancellationToken) =>
+        _evidence.SealReviewedMinutesAsync(assemblyId, cancellationToken);
+
     [HttpGet("{assemblyId:guid}/minutes/legacy")]
     [Authorize(Policy = Permissions.AssemblyView)]
     public Task<AssemblyMinutesDto> MinutesLegacy(Guid assemblyId, CancellationToken cancellationToken) =>
