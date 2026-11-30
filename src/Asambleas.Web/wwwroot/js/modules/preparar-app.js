@@ -880,6 +880,19 @@ async function boot() {
   qs("#f-internal").addEventListener("input", markDirty);
   qs("#f-conv-title").addEventListener("input", markDirty);
   qs("#f-conv-subject").addEventListener("input", markDirty);
+  const placeBar = () => {
+    const bar = qs("#prep-bar");
+    const viewport = window.visualViewport;
+    if (!bar || !viewport) return;
+    const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    bar.style.marginBottom = keyboard > 0 ? `${Math.round(keyboard)}px` : "";
+  };
+  placeBar();
+  window.visualViewport?.addEventListener("resize", placeBar);
+  window.visualViewport?.addEventListener("scroll", placeBar);
+  qs("#prep-scroll")?.addEventListener("focusin", (event) => {
+    event.target?.scrollIntoView?.({ block: "nearest" });
+  });
   qs("#btn-next").addEventListener("click", continueStep);
   qs("#btn-back").addEventListener("click", () => showStep(Math.max(1, step - 1)));
   qs("#btn-exit").addEventListener("click", saveAndLeave);

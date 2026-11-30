@@ -1,11 +1,15 @@
-.prep-wrap { max-width: 760px; padding-bottom: 5rem; }
+.page:has(.prep-bar) { height: 100dvh; min-height: 100dvh; }
+.page-wrapper:has(.prep-bar) { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.page-main:has(.prep-bar) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; padding-bottom: 0; }
+.prep-wrap { max-width: 760px; width: 100%; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-bottom: 0; }
+.prep-scroll { overflow: auto; flex: 1 1 auto; min-height: 0; padding-bottom: 1rem; scroll-padding-bottom: 1rem; -webkit-overflow-scrolling: touch; }
 .prep-steps { display: flex; gap: .5rem; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 1rem; }
 .prep-steps button { min-height: 44px; border-radius: 999px; border: 1px solid var(--tblr-border-color, #d7dee7); background: #fff; padding: .35rem .8rem; }
 .prep-steps button[aria-current="step"] { background: #0e2744; color: #fff; border-color: #0e2744; }
 .prep-form, .prep-card .card-body { display: grid; gap: .75rem; }
 .prep-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .prep-actions, .prep-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.prep-bar { position: sticky; bottom: 0; background: #f4f7fb; padding: .75rem 0 1rem; }
+.prep-bar { position: static; flex: 0 0 auto; z-index: 2; background: #f4f7fb; padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom, 0px)); }
 .prep-status { min-height: 1.4rem; }
 .field-error { color: #9f1239; display: block; }
 .owner-row, .agenda-row { display: flex; gap: .75rem; align-items: flex-start; padding: .6rem 0; border-bottom: 1px solid #e7eef6; }
