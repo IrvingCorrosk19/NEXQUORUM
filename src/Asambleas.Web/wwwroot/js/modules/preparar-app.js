@@ -122,10 +122,10 @@ async function loadReuseSources() {
 async function applyReuse(targetId) {
   const sourceId = qs("#f-reuse")?.value;
   if (!sourceId || !targetId) return true;
-  const marker = `${targetId}:${sourceId}`;
-  if (reuseAppliedKey === marker && !copyVotes) return true;
   const copyAgenda = !!qs("#f-reuse-agenda")?.checked;
   const copyVotes = !!qs("#f-reuse-votes")?.checked;
+  const marker = `${targetId}:${sourceId}`;
+  if (reuseAppliedKey === marker && !copyVotes) return true;
   if (!copyAgenda && !copyVotes) return true;
   const status = qs("#reuse-status");
   if (status) status.textContent = "Copiando la estructura seleccionada…";
@@ -306,6 +306,7 @@ async function loadAssembly() {
   qs("#f-place").value = assembly.locationText || "";
   syncPlace();
   paintHead();
+  await loadReuseSources();
 }
 
 function paintHead() {
