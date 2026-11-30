@@ -4,7 +4,7 @@ import { createAssemblyConnection, ensureSignalR } from "./signalr-client.js";
 import { historicalOverviewUrl, isTerminalStatus } from "./assembly-lifecycle.js";
 import { contributingPeople, renderQuorum, renderQuorumCard } from "./quorum.js?v=vps10b";
 import { castVote, closeVoting, getMyVoteStatus, openVoting, mapOpenVotingError, renderVotePanel, tallyFromCastReceipt, voteResultPhrase } from "./voting.js?v=vps16";
-import { createLiveVotingWorkspace } from "./live-voting-workspace.js?v=vps8";
+import { createLiveVotingWorkspace } from "./live-voting-workspace.js?v=vps10";
 import { createMobileVotingController } from "./mobile-voting-sheet.js?v=vps16";
 import {
   resolveContextualGuide,
@@ -1308,6 +1308,16 @@ function wireMeetingDrawers() {
       syncMeetingControlBar();
     }
   });
+  const questionsBtn = qs("#btn-questions");
+  if (questionsBtn && questionsBtn.dataset.bound !== "1") {
+    questionsBtn.dataset.bound = "1";
+    questionsBtn.addEventListener("click", () => {
+      Promise.resolve(liveWorkspace.openBoard(questionsBtn)).catch((error) => {
+        showToast(error?.message || "No se pudo abrir las preguntas.", "error");
+      });
+    });
+  }
+
   qs("#btn-leave")?.addEventListener("click", async () => {
     const ok = await confirmDialog({
       title: t("assembly.leaveMeeting") || "Salir de la reunión",

@@ -1952,7 +1952,9 @@ body:has(.room--meeting-ux) {
   transform: none;
   z-index: 30;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 0.25rem;
   width: 100%;
@@ -2045,6 +2047,17 @@ body:has(.room--meeting-ux) {
   background: color-mix(in srgb, #b91c1c 55%, transparent);
   color: #fff;
   margin-left: 0.25rem;
+}
+.mcb-btn--questions {
+  background: #0f766e;
+  color: #ecfdf8;
+  margin-left: 0.45rem;
+  flex: 0 0 auto;
+}
+.mcb-btn--questions:hover,
+.mcb-btn--questions:focus-visible {
+  background: #14b8a6;
+  color: #042f2e;
 }
 .mcb-btn--leave:hover,
 .mcb-btn--leave:focus-visible {

@@ -507,17 +507,60 @@ export function createLiveVotingWorkspace({
 
   let voteReturnFocus = null;
 
+  function ensureDialogHost() {
+    let dialog = document.querySelector("[data-lv-dialog]");
+    let form = dialog?.querySelector("[data-lv-form]") || null;
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.className = "live-vote-dialog";
+      dialog.setAttribute("data-lv-dialog", "");
+      form = document.createElement("form");
+      form.method = "dialog";
+      form.className = "live-vote-form";
+      form.setAttribute("data-lv-form", "");
+      dialog.append(form);
+    }
+    if (dialog.parentElement !== document.body) {
+      document.body.append(dialog);
+    }
+    return dialog;
+  }
+
   function openDialog(html, opener) {
-    const root = document.querySelector("#questionnaire-panel") || qs("#vote-panel");
-    const dialog = root?.querySelector("[data-lv-dialog]");
-    const form = root?.querySelector("[data-lv-form]");
-    if (!dialog || !form) return null;
+    const dialog = ensureDialogHost();
+    const form = dialog.querySelector("[data-lv-form]");
+    if (!form) return null;
     voteReturnFocus = opener instanceof HTMLElement ? opener : document.activeElement;
     form.innerHTML = html;
     rememberForm(form);
     if (!form.dataset.dismissBound) {
       form.dataset.dismissBound = "1";
       form.addEventListener("click", (ev) => {
+        const board = ev.target.closest("[data-board]");
+        if (board) {
+          ev.preventDefault();
+          const action = board.getAttribute("data-board");
+          const id = board.getAttribute("data-id");
+          void (async () => {
+            try {
+              if (action === "quick") await quickCreate(board);
+              else if (action === "pick") await pickPrepared(board);
+              else if (action === "edit") await editCurrent(board);
+              else if (action === "preview") await previewCurrent(board);
+              else if (action === "history") await showHistory(board);
+              else if (action === "present") await presentMotionById(id);
+              else if (action === "open") await openMotionVoting(id);
+              else if (action === "close") await closeActiveVoting();
+              else if (action === "archive") await archiveMotion(id);
+              if (action === "present" || action === "open" || action === "close" || action === "archive") {
+                await openBoard(board);
+              }
+            } catch (err) {
+              showToast(mapMotionActionError(err), "error");
+            }
+          })();
+          return;
+        }
         const dismiss = ev.target.closest("[data-dismiss]");
         if (!dismiss) return;
         ev.preventDefault();
@@ -534,7 +577,9 @@ export function createLiveVotingWorkspace({
         if (el instanceof HTMLElement && document.contains(el)) el.focus();
       });
     }
-    dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+    }
     return { dialog, form };
   }
 
@@ -1099,8 +1144,71 @@ export function createLiveVotingWorkspace({
     `, opener);
   }
 
+  async function openBoard(opener) {
+    const manage = canManage();
+    let gateNote = "";
+    if (!manage) {
+      gateNote = `<p role="status">Esta sesión es de propietario. Las preguntas las crea la mesa desde este mismo botón, sin salir de la sala.</p>`;
+    } else {
+    try {
+      const gate = await assemblyCanPresent();
+      if (!gate.allowed) gateNote = `<p role="status">${escapeHtml(gate.reason)}</p>`;
+    } catch (err) {
+      gateNote = `<p role="status">${escapeHtml(err.message || "No se pudo leer el estado de la asamblea.")}</p>`;
+    }
+    }
+
+    const session = getSession();
+    const activeMotionId = getMotion()?.id || null;
+    const ordered = sortMotionsDeterministic(
+      (getMotions() || []).filter((m) => m.designStatus !== "Archived")
+    );
+    const lock = manage ? "" : "disabled";
+    const rows = ordered.length
+      ? `<ol class="live-questionnaire-list">${ordered
+          .map((m, index) => {
+            const st = humanQuestionStatus(m, activeMotionId, session);
+            const active = st.key === "active";
+            return `<li class="${active ? "is-active" : ""}">
+              <span class="lq-text"><strong>Pregunta ${index + 1}.</strong> ${escapeHtml(m.questionText || m.title || m.code)}
+                <small class="muted">${escapeHtml(st.label)}</small>
+              </span>
+              <span class="lq-ops">
+                ${m.status === "Draft" ? `<button type="button" class="btn btn-secondary btn-xs" data-board="present" data-id="${m.id}" ${lock}>Presentar</button>` : ""}
+                ${m.status === "Presented" && !active ? `<button type="button" class="btn btn-primary btn-xs" data-board="open" data-id="${m.id}" ${lock}>Abrir votación</button>` : ""}
+                ${active ? `<button type="button" class="btn btn-danger btn-xs" data-board="close" data-id="${m.id}" ${lock}>Cerrar votación</button>` : ""}
+                ${m.status === "Draft" || m.status === "Presented" ? `<button type="button" class="btn btn-ghost btn-xs" data-board="archive" data-id="${m.id}" ${lock}>Eliminar</button>` : ""}
+              </span>
+            </li>`;
+          })
+          .join("")}</ol>`
+      : `<p>Sin preguntas aún. Usa Agregar pregunta para crear la primera.</p>`;
+
+    openDialog(`
+      <header class="lv-head">
+        <h3 id="lv-board-title">Preguntas</h3>
+        <button type="button" class="btn btn-ghost" data-dismiss aria-label="Cerrar">✕</button>
+      </header>
+      <div class="lv-body">
+        ${gateNote}
+        <div class="live-vote-actions">
+          <button type="button" class="btn btn-primary" data-board="quick" ${lock}>+ Agregar pregunta</button>
+          <button type="button" class="btn btn-secondary" data-board="pick" ${lock}>Usar preparada</button>
+          <button type="button" class="btn btn-ghost" data-board="edit" ${lock}>Editar</button>
+          <button type="button" class="btn btn-ghost" data-board="preview" ${lock}>Vista previa</button>
+          <button type="button" class="btn btn-ghost" data-board="history" ${lock}>Historial</button>
+        </div>
+        ${rows}
+      </div>
+      <footer class="live-vote-dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dismiss>Cerrar</button>
+      </footer>
+    `, opener);
+  }
+
   return {
     mountOperatorChrome,
+    openBoard,
     syncLockBanner,
     renderQuestionnaire,
     handleRealtime(name) {
