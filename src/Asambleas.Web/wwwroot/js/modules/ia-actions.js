@@ -56,17 +56,18 @@ export function resolvePrimaryAction(assembly, { assemblyId } = {}) {
       };
     case "CheckIn":
       return {
-        key: "startAssembly",
-        label: "Iniciar asamblea",
-        description: "Cuando el quórum esté validado, constituya la sesión en vivo.",
+        key: "openRoom",
+        label: "Abrir sala",
+        description:
+          "Abre la llamada aunque el quórum sea 0 %. Cámara y micrófono apagados no impiden entrar. Constituir la asamblea es otra acción y conserva el mínimo de quórum.",
         href: `/lobby.html?assemblyId=${encodeURIComponent(id)}`,
-        needsPost: "start",
+        needsPost: null,
         secondary: {
-          key: "participants",
-          label: "Ver participantes",
-          description: "La mesa está abierta. Supervise convocados y quórum.",
-          href: `/checkin.html?assemblyId=${encodeURIComponent(id)}`,
-          needsPost: null
+          key: "startAssembly",
+          label: "Iniciar asamblea",
+          description: "Constituye la sesión solo si el quórum alcanza el mínimo.",
+          href: null,
+          needsPost: "start"
         }
       };
     case "InProgress":

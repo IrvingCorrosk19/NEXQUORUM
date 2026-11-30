@@ -16,7 +16,7 @@ import {
   setWaitingBannerMinimized,
   renderStageGuideChip,
   hideStageGuideChip
-} from "./contextual-guide.js?v=flow14";
+} from "./contextual-guide.js?v=flow15";
 import {
   completeFloor,
   cancelOwnFloor,
@@ -2091,11 +2091,12 @@ function syncOperatorActions() {
 
   // Permission-gated (not only viewerRole) — secretary without manage won't see 403 buttons.
   const startBtn = qs("#btn-start");
-  const startReady = status === "CheckIn";
   setVisible(startBtn, canStart && (status === "Draft" || status === "Scheduled" || status === "CheckIn"));
-  if (startBtn) {
-    startBtn.disabled = !startReady;
-    startBtn.title = startReady ? "" : "Disponible cuando la mesa esté abierta.";
+  if (startBtn && startBtn.dataset.busy !== "1") {
+    startBtn.disabled = false;
+    startBtn.title = status === "CheckIn"
+      ? "Constituye la asamblea. Exige el quórum mínimo y no abre la llamada por sí solo."
+      : "La mesa todavía no está abierta. Este botón explica el motivo; no inicia la asamblea.";
   }
   setVisible(qs("#btn-pause"), canManage && status === "InProgress");
   setVisible(qs("#btn-resume"), canManage && status === "Paused");
@@ -2524,7 +2525,7 @@ function syncContextualGuide() {
         window.open(`/api/assemblies/${assemblyId}/quorum/padron-diagnostic`, "_blank", "noopener");
         return;
       }
-      if (actionId === "start-assembly") { qs("#btn-start")?.click(); return; }
+      if (actionId === "start-assembly") { await constituteAssembly(); return; }
       if (actionId === "resume-assembly") { qs("#btn-resume")?.click(); return; }
       if (actionId === "focus-vote" || actionId === "open-voting" || actionId === "close-voting") {
         qs("#tab-vote")?.click();
@@ -3459,6 +3460,74 @@ function wireChat() {
 
 let operatorControlsWired = false;
 
+async function constituteAssembly() {
+  const btn = qs("#btn-start");
+  if (btn?.dataset.busy === "1") return;
+  const restore = () => {
+    if (!btn) return;
+    btn.dataset.busy = "0";
+    btn.disabled = false;
+    btn.textContent = t("assembly.startAssembly");
+  };
+  const fail = (message) => {
+    showError(message);
+    showToast(message, "error");
+  };
+  if (btn) {
+    btn.dataset.busy = "1";
+    btn.disabled = true;
+    btn.textContent = "Comprobando…";
+  }
+  try {
+    const status = state.assembly?.status;
+    if (status !== "CheckIn") {
+      fail("La mesa todavía no está abierta. Abre la sala desde la antesala; este botón no constituye la asamblea ni exige quórum para entrar.");
+      return;
+    }
+    let presentRaw = state.quorum?.currentCoefficient ?? state.quorum?.CurrentCoefficient;
+    let requiredRaw = state.quorum?.requiredCoefficient ?? state.quorum?.RequiredCoefficient ?? state.assembly?.requiredQuorumPercent;
+    if (presentRaw == null || requiredRaw == null) {
+      const quorum = await api(`/api/assemblies/${assemblyId}/quorum`);
+      state.quorum = quorum;
+      presentRaw = quorum?.currentCoefficient ?? quorum?.CurrentCoefficient;
+      requiredRaw = quorum?.requiredCoefficient ?? quorum?.RequiredCoefficient ?? requiredRaw;
+    }
+    const present = presentRaw == null || presentRaw === "" ? null : Number(presentRaw);
+    const required = requiredRaw == null || requiredRaw === "" ? null : Number(requiredRaw);
+    if (!Number.isFinite(present) || !Number.isFinite(required)) {
+      fail("No se pudo consultar el quórum. La asamblea no se inició.");
+      return;
+    }
+    const presentLabel = present.toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const requiredLabel = required.toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (required > 0 && present < required) {
+      fail(`No se puede constituir la asamblea. El quórum presente es ${presentLabel} % y el mínimo es ${requiredLabel} %. Abrir la sala no sustituye este requisito.`);
+      return;
+    }
+    if (btn) btn.textContent = t("assembly.startAssembly");
+    const ok = await confirmDialog({
+      title: t("assembly.startAssembly"),
+      body: `El quórum presente es ${presentLabel} % y el mínimo es ${requiredLabel} %. ¿Constituir formalmente la asamblea?`,
+      confirmLabel: t("confirm")
+    });
+    if (!ok) {
+      showToast("Inicio cancelado. La asamblea no cambió de estado.", "info");
+      return;
+    }
+    if (btn) btn.textContent = "Iniciando…";
+    state.assembly = await api(`/api/assemblies/${assemblyId}/start`, { method: "POST" });
+    state.startedAtUtc = new Date().toISOString();
+    showError("");
+    showToast("Asamblea constituida.", "success");
+    await rehydrate();
+  } catch (error) {
+    fail(error.message || "No se pudo iniciar la asamblea.");
+  } finally {
+    restore();
+  }
+}
+
+
 function wireOperatorControls() {
   if (operatorControlsWired) return;
   operatorControlsWired = true;
@@ -3511,35 +3580,8 @@ function wireOperatorControls() {
     });
   });
 
-  qs("#btn-start")?.addEventListener("click", async () => {
-    const presentRaw = state.quorum?.currentCoefficient ?? state.quorum?.CurrentCoefficient;
-    const requiredRaw = state.quorum?.requiredCoefficient ?? state.quorum?.RequiredCoefficient ?? state.assembly?.requiredQuorumPercent;
-    const present = presentRaw == null || presentRaw === "" ? null : Number(presentRaw);
-    const required = requiredRaw == null || requiredRaw === "" ? null : Number(requiredRaw);
-    const known = Number.isFinite(present) && Number.isFinite(required);
-    if (!known) {
-      showError("Consultando quórum…");
-      return;
-    }
-    const presentLabel = present.toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const requiredLabel = required.toLocaleString("es-PA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (required > 0 && present < required) {
-      showError(`No se puede constituir la asamblea. El quórum presente es ${presentLabel} % y el mínimo es ${requiredLabel} %. Abrir la mesa no sustituye este requisito.`);
-      return;
-    }
-    const ok = await confirmDialog({
-      title: t("assembly.startAssembly"),
-      body: `El quórum presente es ${presentLabel} % y el mínimo es ${requiredLabel} %. ¿Constituir formalmente la asamblea?`,
-      confirmLabel: t("confirm")
-    });
-    if (!ok) return;
-    try {
-      state.assembly = await api(`/api/assemblies/${assemblyId}/start`, { method: "POST" });
-      state.startedAtUtc = new Date().toISOString();
-      await rehydrate();
-    } catch (error) {
-      showError(error.message);
-    }
+  qs("#btn-start")?.addEventListener("click", () => {
+    constituteAssembly().catch((error) => showError(error.message || "No se pudo iniciar la asamblea."));
   });
 
   qs("#btn-pause")?.addEventListener("click", async () => {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -19,12 +20,14 @@ class RoomScreen extends StatefulWidget {
     required this.assemblyId,
     required this.camera,
     required this.mic,
+    this.facing = 'front',
   });
 
   final ApiClient api;
   final String assemblyId;
   final bool camera;
   final bool mic;
+  final String facing;
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -38,22 +41,32 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   List<Map<String, dynamic>> _people = [];
   List<Map<String, dynamic>> _chat = [];
   final _chatInput = TextEditingController();
+  EventsListener<RoomEvent>? _roomEvents;
   String? _error;
+  String? _mediaNote;
   String _section = 'sala';
   var _voteOpen = false;
   var _unread = 0;
   var _connected = false;
+  var _videoEnabled = false;
+  var _canSwitch = false;
+  var _switching = false;
+  late CameraPosition _position;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _position = widget.facing == 'back' ? CameraPosition.back : CameraPosition.front;
+    _videoEnabled = widget.camera;
     _enter();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _room?.removeListener(_onRoomChanged);
+    _roomEvents?.dispose();
     _chatInput.dispose();
     unawaited(_stop(leave: false));
     super.dispose();
@@ -63,24 +76,38 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refresh());
+      unawaited(_keepCameraOff());
     }
   }
 
   Future<void> _enter() async {
     try {
-      await widget.api.postJson('/api/assemblies/${widget.assemblyId}/attendance/presence');
+      try {
+        await widget.api.postJson('/api/assemblies/${widget.assemblyId}/attendance/presence');
+      } on ApiException {
+        // Opening the call does not require a presence row.
+      }
       await _connectHub();
-      await _connectMedia();
+      try {
+        await _connectMedia();
+      } catch (error) {
+        _mediaNote = 'La sala está abierta. Cámara o micrófono no disponibles: $error';
+      }
       await _refresh();
     } on ApiException catch (error) {
       setState(() => _error = error.message);
     } catch (error) {
-      setState(() => _error = 'No se pudo entrar a la sala. ${error.toString()}');
+      final text = error.toString();
+      setState(() {
+        _error = text.contains('401')
+            ? 'La sesión no autorizó la sala. Entra de nuevo a tu cuenta.'
+            : 'No se pudo entrar a la sala. $text';
+      });
     }
   }
 
   Future<void> _connectHub() async {
-    final header = await widget.api.jar.cookieHeader(Uri.parse(AppConfig.baseUrl));
+    final header = await widget.api.jar.cookieHeader(Uri.parse('${AppConfig.baseUrl}/hubs/assembly'));
     final headers = MessageHeaders()..setHeaderValue('Cookie', header);
     final hub = HubConnectionBuilder()
         .withUrl(
@@ -114,14 +141,76 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _connectMedia() async {
-    if (widget.camera) await Permission.camera.request();
     if (widget.mic) await Permission.microphone.request();
     final token = await widget.api.postJson('/api/assemblies/${widget.assemblyId}/meeting/join-token');
-    final room = Room();
+    final room = Room(
+      roomOptions: RoomOptions(
+        defaultCameraCaptureOptions: CameraCaptureOptions(cameraPosition: _position),
+      ),
+    );
+    _roomEvents?.dispose();
+    _roomEvents = room.createListener()
+      ..on<RoomReconnectedEvent>((_) => unawaited(_keepCameraOff()))
+      ..on<LocalTrackPublishedEvent>((_) {
+        if (mounted) setState(() {});
+      })
+      ..on<TrackMutedEvent>((_) {
+        if (mounted) setState(() {});
+      })
+      ..on<TrackUnmutedEvent>((_) {
+        if (mounted) setState(() {});
+      });
+    room.addListener(_onRoomChanged);
+    _room = room;
     await room.connect(token['serverUrl'].toString(), token['token'].toString());
     if (widget.mic) await room.localParticipant?.setMicrophoneEnabled(true);
-    if (widget.camera) await room.localParticipant?.setCameraEnabled(true);
-    _room = room;
+    if (!_videoEnabled) return;
+    final camera = await Permission.camera.request();
+    if (!camera.isGranted) {
+      _videoEnabled = false;
+      _mediaNote = 'La cámara no está disponible. Puedes seguir en la sala sin video.';
+      return;
+    }
+    await _detectCameras();
+    try {
+      await room.localParticipant?.setCameraEnabled(
+        true,
+        cameraCaptureOptions: CameraCaptureOptions(cameraPosition: _position),
+      );
+    } catch (_) {
+      _videoEnabled = false;
+      _mediaNote = 'No se pudo abrir la cámara. Puedes seguir en la sala sin video.';
+    }
+  }
+
+  void _onRoomChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _detectCameras() async {
+    try {
+      final cameras = await availableCameras();
+      var front = false;
+      var back = false;
+      for (final camera in cameras) {
+        if (camera.lensDirection == CameraLensDirection.front) front = true;
+        if (camera.lensDirection == CameraLensDirection.back) back = true;
+      }
+      _canSwitch = front && back;
+      if (_position == CameraPosition.front && !front && back) _position = CameraPosition.back;
+      if (_position == CameraPosition.back && !back && front) _position = CameraPosition.front;
+    } catch (_) {
+      _canSwitch = false;
+    }
+  }
+
+  Future<void> _keepCameraOff() async {
+    if (_videoEnabled) return;
+    final participant = _room?.localParticipant;
+    if (participant != null && participant.isCameraEnabled()) {
+      await participant.setCameraEnabled(false);
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _refresh({bool showVote = false}) async {
@@ -131,7 +220,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       Map<String, dynamic>? vote;
       try {
         final open = await widget.api.getJson('/api/assemblies/${widget.assemblyId}/voting/open');
-        if (open.isNotEmpty && open['status'] != 'Closed') vote = open;
+        final id = open['id']?.toString() ?? '';
+        if (id.isNotEmpty && open['status']?.toString() == 'Open') vote = open;
       } on ApiException {
         vote = null;
       }
@@ -142,6 +232,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         _people = [for (final row in people) if (row is Map) row.map((k, v) => MapEntry(k.toString(), v))];
         _openVote = vote;
         _chat = [for (final row in chat) if (row is Map) row.map((k, v) => MapEntry(k.toString(), v))];
+        if (vote == null) _voteOpen = false;
         if (showVote && vote != null) _voteOpen = true;
       });
     } on ApiException catch (error) {
@@ -154,12 +245,63 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     if (participant == null) return;
     if (camera) {
       final enabled = participant.isCameraEnabled();
-      await participant.setCameraEnabled(!enabled);
+      if (enabled) {
+        _videoEnabled = false;
+        await participant.setCameraEnabled(false);
+      } else {
+        final status = await Permission.camera.request();
+        if (!status.isGranted) {
+          if (mounted) setState(() => _mediaNote = 'Puedes seguir en la sala sin video.');
+          return;
+        }
+        await _detectCameras();
+        try {
+          await participant.setCameraEnabled(true, cameraCaptureOptions: CameraCaptureOptions(cameraPosition: _position));
+          _videoEnabled = true;
+          _mediaNote = null;
+        } catch (_) {
+          _videoEnabled = false;
+          _mediaNote = 'No se pudo abrir la cámara. Puedes seguir en la sala sin video.';
+        }
+      }
     } else {
       final enabled = participant.isMicrophoneEnabled();
       await participant.setMicrophoneEnabled(!enabled);
     }
-    setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _switchCamera() async {
+    if (_switching || !_canSwitch || !_videoEnabled) return;
+    final track = _localCamera();
+    if (track == null) return;
+    final previous = _position;
+    final next = previous.switched();
+    setState(() => _switching = true);
+    try {
+      await track.setCameraPosition(next);
+      _position = next;
+      _mediaNote = null;
+    } catch (_) {
+      try {
+        await track.setCameraPosition(previous);
+      } catch (_) {}
+      _position = previous;
+      _mediaNote = 'No se pudo cambiar de cámara. Se mantiene la anterior.';
+    } finally {
+      _switching = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  LocalVideoTrack? _localCamera() {
+    final participant = _room?.localParticipant;
+    if (participant == null) return null;
+    for (final publication in participant.videoTrackPublications) {
+      final track = publication.track;
+      if (track != null && publication.source == TrackSource.camera) return track;
+    }
+    return null;
   }
 
   Future<void> _hand() async {
@@ -225,6 +367,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               children: [
                 if (!_connected) const LinearProgressIndicator(),
                 if (_error != null) Material(color: const Color(0xFF7F1D1D), child: Padding(padding: const EdgeInsets.all(8), child: Text(_error!))),
+                if (_mediaNote != null) Material(color: const Color(0xFF7C4A03), child: Padding(padding: const EdgeInsets.all(8), child: Text(_mediaNote!))),
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(
@@ -306,7 +449,53 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ],
       );
     }
-    return const Center(child: Text('La sala está conectada al servidor. El video de los demás aparece cuando publican.'));
+    return _sala();
+  }
+
+  Widget _sala() {
+    final local = _localCamera();
+    final showLocal = local != null && _room?.localParticipant?.isCameraEnabled() == true;
+    final Widget preview = showLocal
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: VideoTrackRenderer(local, fit: VideoViewFit.cover),
+          )
+        : const Center(child: Text('Cámara apagada'));
+    final remotes = <VideoTrack>[];
+    final participants = _room?.remoteParticipants.values;
+    if (participants != null) {
+      for (final participant in participants) {
+        for (final publication in participant.videoTrackPublications) {
+          final track = publication.track;
+          if (track != null && !publication.muted) remotes.add(track);
+        }
+      }
+    }
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        AspectRatio(
+          aspectRatio: 3 / 4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(12)),
+            child: preview,
+          ),
+        ),
+        if (showLocal)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_position == CameraPosition.front ? 'Cámara frontal' : 'Cámara trasera'),
+          ),
+        for (final track in remotes)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AspectRatio(
+              aspectRatio: 4 / 3,
+              child: VideoTrackRenderer(track, fit: VideoViewFit.cover, mirrorMode: VideoViewMirrorMode.off),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _controls() {
@@ -322,6 +511,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             children: [
           IconButton(onPressed: () => _toggle(false), icon: Icon(local?.isMicrophoneEnabled() == true ? Icons.mic : Icons.mic_off), tooltip: 'Micrófono'),
           IconButton(onPressed: () => _toggle(true), icon: Icon(local?.isCameraEnabled() == true ? Icons.videocam : Icons.videocam_off), tooltip: 'Cámara'),
+          if (_canSwitch)
+            IconButton(
+              onPressed: _videoEnabled && !_switching ? _switchCamera : null,
+              icon: const Icon(Icons.cameraswitch),
+              tooltip: 'Cambiar cámara',
+            ),
           IconButton(onPressed: _hand, icon: const Icon(Icons.back_hand), tooltip: 'Pedir la palabra'),
           IconButton(onPressed: () => setState(() => _section = 'personas'), icon: const Icon(Icons.people), tooltip: 'Participantes'),
           Badge(

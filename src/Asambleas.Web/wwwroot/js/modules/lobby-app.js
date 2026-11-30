@@ -410,7 +410,10 @@ async function beginEntry(options = {}) {
   const operator = viewerIsOperator();
   if (device.camera && !prep) {
     const choice = await askCameraEntry();
-    if (choice === "cancel") return false;
+    if (choice === "cancel") {
+      showError("Entrada cancelada. Puedes abrir la sala con la cámara y el micrófono apagados.");
+      return false;
+    }
     if (choice === "off") {
       device.camera = false;
       updateToggleLabels();

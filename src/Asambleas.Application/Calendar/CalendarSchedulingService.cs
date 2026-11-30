@@ -1160,8 +1160,12 @@ public sealed class CalendarSchedulingService
             var tz = ph?.TimeZoneId ?? "America/Panama";
             var end = a.ResolveEstimatedEndAtUtc();
             var joinOpens = a.ScheduledAtUtc.AddMinutes(-Math.Max(0, a.JoinWindowMinutesBefore));
+            var presidentCanOpenRoom = canManage
+                || RolePermissionMap.HasPermission(_currentTenant.Roles, Permissions.AssemblyStart)
+                || RolePermissionMap.HasPermission(_currentTenant.Roles, Permissions.MeetingModerate);
             var canJoin = a.Status is AssemblyStatus.InProgress or AssemblyStatus.Paused or AssemblyStatus.CheckIn
-                || (a.Status == AssemblyStatus.Scheduled && now >= joinOpens && now <= end.AddHours(1));
+                || (a.Status == AssemblyStatus.Scheduled
+                    && (presidentCanOpenRoom || (now >= joinOpens && now <= end.AddHours(1))));
             var conv = convocations
                 .Where(c => c.AssemblyId == a.Id)
                 .OrderByDescending(c => c.Version)

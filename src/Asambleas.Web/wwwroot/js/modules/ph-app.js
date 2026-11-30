@@ -2,7 +2,7 @@ import { api, ensureAntiforgery, cachedGet, invalidateCachedGet } from "./api.js
 import { me, logout, hasPermission } from "./auth.js";
 import { applyAvatarElement, avatarCacheBust } from "./avatar-ui.js?v=own11";
 import { mountIaShell, phHref, roleFamily } from "./ia-nav.js?v=flow6";
-import { assemblyListBucket, statusLabelEs, resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow2";
+import { assemblyListBucket, statusLabelEs, resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow4";
 import { formatDateTime, confirmDialog, notify } from "./ui.js?v=cancel-label1";
 import { AppFeedback } from "./app-feedback.js";
 import { bindStickyForm } from "./ux-forms.js";

@@ -15,12 +15,12 @@ import { getDashboard, getReadiness } from "./room-state.js";
 import { ensureAssemblyIdInUrl } from "./assembly-context.js";
 import { api } from "./api.js";
 import { mountIaShell, buildAssemblyBreadcrumbs } from "./ia-nav.js?v=flow6";
-import { resolvePrimaryAction, statusLabelEs } from "./ia-actions.js?v=flow2";
+import { resolvePrimaryAction, statusLabelEs } from "./ia-actions.js?v=flow4";
 import {
   renderReadinessCompact,
   renderNextAction,
   renderQuickLinks
-} from "./readiness-workflow.js?v=flow3";
+} from "./readiness-workflow.js?v=flow4";
 import { writeIaContext } from "./ia-context.js";
 import { historicalOverviewUrl, isTerminalStatus, renderHistoricalBanner } from "./assembly-lifecycle.js";
 import { startHybridShell, softNavigate } from "./hybrid-router.js?v=gov1";
@@ -140,31 +140,62 @@ async function runPrimaryAction(action, operator) {
     }
   }
   if (action.needsPost === "start" && operator) {
-    const figures = quorumFigures(currentAssembly);
-    if (figures.present == null || figures.required == null) {
-      showPrimaryCtaError({ message: "Consultando quórum…" });
-      return;
+    const btn = qs("[data-start-assembly]");
+    const restore = () => {
+      if (!btn) return;
+      btn.disabled = false;
+      btn.textContent = "Iniciar asamblea";
+    };
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Comprobando…";
     }
-    const present = figures.present;
-    const required = figures.required;
-    if (required > 0 && present < required) {
-      await confirmDialog({
-        title: "No se puede constituir",
-        body: `El quórum presente es ${formatPct(present)} y el mínimo es ${formatPct(required)}. Abrir la mesa no constituye la asamblea. No hay una excepción de quórum configurada.`,
-        confirmLabel: "Entendido"
-      });
-      return;
-    }
-    const ok = await confirmDialog({
-      title: "Iniciar asamblea",
-      body: `El quórum presente es ${formatPct(present)} y el mínimo es ${formatPct(required)}. ¿Constituir formalmente la asamblea?`,
-      confirmLabel: "Iniciar asamblea"
-    });
-    if (!ok) return;
     try {
-      await api(`/api/assemblies/${assemblyId}/start`, { method: "POST" });
+      let figures = quorumFigures(currentAssembly);
+      if (figures.present == null || figures.required == null) {
+        const quorum = await api(`/api/assemblies/${assemblyId}/quorum`);
+        currentAssembly = {
+          ...(currentAssembly || {}),
+          presentCoefficient: quorum?.currentCoefficient ?? quorum?.CurrentCoefficient,
+          requiredQuorumPercent: quorum?.requiredCoefficient ?? quorum?.RequiredCoefficient ?? currentAssembly?.requiredQuorumPercent
+        };
+        figures = quorumFigures(currentAssembly);
+      }
+      if (figures.present == null || figures.required == null) {
+        showPrimaryCtaError({ message: "No se pudo consultar el quórum. La asamblea no se inició." });
+        restore();
+        return;
+      }
+      if (figures.required > 0 && figures.present < figures.required) {
+        showPrimaryCtaError({
+          message: `No se puede constituir la asamblea. El quórum presente es ${formatPct(figures.present)} y el mínimo es ${formatPct(figures.required)}. Abrir la sala no sustituye este requisito.`
+        });
+        restore();
+        return;
+      }
+      if (btn) btn.textContent = "Iniciar asamblea";
+      const ok = await confirmDialog({
+        title: "Iniciar asamblea",
+        body: `El quórum presente es ${formatPct(figures.present)} y el mínimo es ${formatPct(figures.required)}. ¿Constituir formalmente la asamblea?`,
+        confirmLabel: "Iniciar asamblea"
+      });
+      if (!ok) {
+        showPrimaryCtaError({ message: "Inicio cancelado. La asamblea no cambió de estado." });
+        restore();
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Iniciando…";
+      }
+      const updated = await api(`/api/assemblies/${assemblyId}/start`, { method: "POST" });
+      currentAssembly = { ...(currentAssembly || {}), ...(updated || {}), status: updated?.status || "InProgress" };
+      await refreshDashboard(currentUser, currentAssembly, operator);
+      showToast("Asamblea constituida.", "success");
+      return;
     } catch (error) {
       showPrimaryCtaError(error);
+      restore();
       return;
     }
   }

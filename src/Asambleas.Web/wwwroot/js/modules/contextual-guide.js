@@ -189,8 +189,8 @@ export function resolveContextualGuide(ctx) {
             "La asamblea todavía no ha sido iniciada. Para permitir que los participantes voten:",
           steps: ["Inicie la asamblea", "Presente la pregunta", "Abra la votación"],
           responsible: "Mesa (presidente)",
-          nextActionLabel: "Iniciar asamblea",
-          actionId: "start-assembly"
+          nextActionLabel: null,
+          actionId: null
         });
       }
       return base({
@@ -198,13 +198,13 @@ export function resolveContextualGuide(ctx) {
         severity: "info",
         title: status === "Draft" ? "Asamblea en borrador" : "Asamblea programada",
         explanation:
-          "Todavía no hay presencia abierta ni asamblea en curso. Los convocados pueden permanecer en espera hasta el inicio oficial.",
+          "Todavía no hay presencia abierta ni asamblea en curso. Abrir la sala no constituye la asamblea. El único botón Iniciar asamblea está en la barra y responde aunque el quórum sea 0 %.",
         steps: canManageAttendance
           ? ["Abra la ventana de presencia", "Supervise convocados y quórum", "Inicie la asamblea", "Presente y abra cada votación"]
           : ["Espere a que la mesa abra la presencia", "Cuando haya quórum, se iniciará la asamblea"],
         responsible: "Mesa",
-        nextActionLabel: canManageAttendance ? "Ver participantes" : canStart ? "Iniciar asamblea" : null,
-        actionId: canManageAttendance ? "go-checkin" : canStart ? "start-assembly" : null,
+        nextActionLabel: canManageAttendance ? "Ver participantes" : null,
+        actionId: canManageAttendance ? "go-checkin" : null,
         actionHref: canManageAttendance ? `/checkin.html?assemblyId=${ctx.assemblyId}` : null
       });
     }
@@ -234,9 +234,9 @@ export function resolveContextualGuide(ctx) {
           "Abra la votación"
         ],
         responsible: "Mesa",
-        nextActionLabel: canStart ? "Iniciar asamblea" : "Ver participantes",
-        actionId: canStart ? "start-assembly" : "go-checkin",
-        actionHref: canStart ? null : `/checkin.html?assemblyId=${ctx.assemblyId}`
+        nextActionLabel: "Ver participantes",
+        actionId: "go-checkin",
+        actionHref: `/checkin.html?assemblyId=${ctx.assemblyId}`
       });
     }
     return base({

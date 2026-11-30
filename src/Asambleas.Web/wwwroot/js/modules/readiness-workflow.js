@@ -3,7 +3,7 @@
  */
 import { escapeHtml } from "./ui.js";
 import { resolveDestination } from "./return-context.js";
-import { resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow2";
+import { resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow4";
 import { hasPermission } from "./auth.js";
 import { isOperator } from "./roles.js";
 import { isTerminalStatus } from "./assembly-lifecycle.js";
@@ -166,14 +166,16 @@ export function renderNextAction(host, readiness, assembly, ctx, onRun) {
     host.innerHTML = `
       <div class="ia-primary-action ia-primary-action--ready">
         <h3 class="ia-primary-action__title">Mesa abierta</h3>
-        <p class="ia-primary-action__desc">Los convocados ya pueden entrar. Inicie la asamblea cuando el quórum esté validado.</p>
+        <p class="ia-primary-action__desc">Abrir la sala entra a la llamada aunque el quórum sea 0 %. Iniciar asamblea la constituye y conserva el mínimo de quórum.</p>
         <p id="primary-cta-error" class="field-error" hidden role="alert"></p>
         <div class="cta-row">
-          <button type="button" class="btn btn-primary" data-start-assembly>Iniciar asamblea</button>
-          <a class="btn btn-secondary" href="/checkin.html?${q}">Ver participantes</a>
+          <a class="btn btn-primary" href="/lobby.html?${q}">Abrir sala</a>
+          <button type="button" class="btn btn-secondary" data-start-assembly>Iniciar asamblea</button>
         </div>
       </div>`;
-    host.querySelector("[data-start-assembly]")?.addEventListener("click", () => onRun(action));
+    host.querySelector("[data-start-assembly]")?.addEventListener("click", () =>
+      onRun({ key: "startAssembly", label: "Iniciar asamblea", needsPost: "start", href: null })
+    );
     return;
   }
 
