@@ -19,6 +19,8 @@ let user = null;
 let pendingPreview = null;
 let recent = [];
 let quorum = null;
+let participantsLoaded = false;
+let quorumLoaded = false;
 let assembly = null;
 let assemblyStatus = null;
 let hubConn = null;
@@ -259,6 +261,10 @@ function unitLine(p) {
 function renderSummary() {
   const host = qs("#checkin-summary");
   if (!host) return;
+  if (!participantsLoaded || !quorumLoaded) {
+    host.innerHTML = `<p role="status">Cargando quórum, acreditación y conectividad…</p>`;
+    return;
+  }
   const owners = participants.filter((p) => !isOperatorRole(p));
   const staff = participants.filter((p) => isOperatorRole(p));
   const presentOwners = owners.filter((p) => isPresent(p));
@@ -269,23 +275,32 @@ function renderSummary() {
   const representations = presentOwners.reduce((s, p) => s + Number(p.representationCount || 0), 0);
   const coeff = presentOwners.reduce((s, p) => s + coefficientPoints(p), 0);
   const observed = participants.filter((p) => observationLabel(p)).length;
+  const connected = participants.filter((p) => p.attendanceStatus === "Present").length;
+  const disconnected = participants.filter((p) => p.attendanceStatus === "TemporarilyDisconnected").length;
   host.innerHTML = `
-    <div class="chip"><strong>${coeff.toFixed(2)}%</strong><span>Quórum actual</span></div>
-    <div class="chip"><strong>${presentOwners.length}</strong><span>Propietarios acreditados</span></div>
-    <div class="chip"><strong>${observed}</strong><span>Incidencias</span></div>
+    <div class="chip"><strong>${coeff.toFixed(2)}%</strong><span>Quórum</span></div>
+    <div class="chip"><strong>${presentOwners.length} / ${owners.length}</strong><span>Acreditación</span></div>
+    <div class="chip"><strong>${connected}</strong><span>Conectividad</span></div>
     <details>
-      <summary>Más indicadores</summary>
-      <div class="chip"><strong>${owners.length}</strong><span>Propietarios convocados</span></div>
+      <summary>Detalle de indicadores</summary>
       <div class="chip"><strong>${presentStaff.length}</strong><span>Personal de mesa presente</span></div>
+      <div class="chip"><strong>${disconnected}</strong><span>Desconectados</span></div>
       <div class="chip"><strong>${quorumPeople}</strong><span>Personas que aportan al quórum</span></div>
       <div class="chip" title="Unidades distintas de las titularidades de los propietarios convocados. Una unidad compartida cuenta una vez."><strong>${linkedUnits}</strong><span>Unidades de los convocados</span></div>
       <div class="chip"><strong>${presentUnits}</strong><span>Unidades de propietarios acreditados</span></div>
       <div class="chip"><strong>${representations}</strong><span>Representaciones en quórum</span></div>
+      <div class="chip"><strong>${observed}</strong><span>Incidencias</span></div>
     </details>
   `;
 }
 
 function updateLive() {
+  if (!participantsLoaded || !quorumLoaded) {
+    const recentRoot = qs("#recent-root");
+    if (recentRoot) recentRoot.textContent = "Cargando…";
+    renderSummary();
+    return;
+  }
   const owners = participants.filter((p) => !isOperatorRole(p));
   const presentOwners = owners.filter((p) => isPresent(p));
   const counts = qs("#live-counts");
@@ -601,6 +616,7 @@ async function reloadParticipants() {
       if (page && Array.isArray(page.items)) {
         participants = normalizeList(page.items);
         serverTotal = Number(page.total || 0);
+        participantsLoaded = true;
         renderCards(q);
         updateLive();
         return;
@@ -622,6 +638,7 @@ async function reloadParticipants() {
       showToast(result.message, "info");
     }
   }
+  participantsLoaded = true;
   renderCards(qs("#participant-filter")?.value || "");
   updateLive();
 }
@@ -631,14 +648,16 @@ async function reloadQuorum() {
     quorum =
       (await api(`/api/assemblies/${assemblyId}/quorum`)) ||
       (await api(`/api/assemblies/${assemblyId}/quorum/latest`));
+    quorumLoaded = true;
     updateLive();
   } catch {
     try {
       quorum = await api(`/api/assemblies/${assemblyId}/quorum/latest`);
-      updateLive();
     } catch {
-      // ignore until first presence
+      quorum = null;
     }
+    quorumLoaded = true;
+    updateLive();
   }
 }
 

@@ -66,16 +66,17 @@
                   <input id="f-title" class="form-control" maxlength="200" required autocomplete="off" />
                   <span class="field-error" id="err-title" hidden></span>
                 </label>
-                <fieldset>
-                  <legend>Reutilizar de otra asamblea del mismo PH</legend>
-                  <p class="text-secondary">Opcional. Puedes copiar la estructura de la agenda y la configuración de las votaciones. No se copian votos, asistencia, envíos, enlaces ni evidencias, y nada se publica ni se envía.</p>
+                <details id="reuse-box">
+                  <summary>Reutilizar una asamblea anterior (opcional)</summary>
+                  <p class="text-secondary">Al elegir un origen se muestra qué se copiará. Los datos que ya escribiste se conservan. No se copian votos, asistencia, envíos, enlaces ni evidencias, y nada se publica ni se envía.</p>
                   <label>Asamblea de origen
-                    <select id="f-reuse" class="form-select"><option value="">No reutilizar</option></select>
+                    <select id="f-reuse" class="form-select" aria-busy="true"><option value="">Cargando asambleas…</option></select>
                   </label>
                   <label><input id="f-reuse-agenda" type="checkbox" checked /> Copiar estructura de agenda</label>
                   <label><input id="f-reuse-votes" type="checkbox" /> Copiar configuración de votaciones</label>
+                  <p id="reuse-plan" class="text-secondary" hidden></p>
                   <p id="reuse-status" class="text-secondary" role="status"></p>
-                </fieldset>
+                </details>
                 <label>Tipo
                   <select id="f-kind" class="form-select">
                     <option value="ORDINARY">Ordinaria</option>
@@ -170,7 +171,7 @@
           <div class="prep-actions prep-bar" id="prep-bar">
             <button type="button" class="btn btn-secondary" id="btn-back">Volver</button>
             <button type="button" class="btn btn-ghost" id="btn-exit">Guardar y salir</button>
-            <button type="button" class="btn btn-primary" id="btn-next">Guardar y continuar</button>
+            <button type="button" class="btn btn-primary" id="btn-next" disabled>Guardar y continuar</button>
           </div>
         </div>
       </main>
@@ -197,6 +198,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="/js/modules/preparar-app.js?v=ops1"></script>
+  <script type="module" src="/js/modules/preparar-app.js?v=ops2"></script>
 </body>
 </html>

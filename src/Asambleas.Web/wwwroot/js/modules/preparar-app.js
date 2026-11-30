@@ -76,12 +76,29 @@ async function loadPhs() {
   qs("#f-title")?.addEventListener("input", (event) => {
     event.target.dataset.touched = "1";
   });
-  qs("#f-reuse")?.addEventListener("change", () => {
+  const explainReuse = () => {
     const chosen = qs("#f-reuse");
+    const plan = qs("#reuse-plan");
     const title = qs("#f-title");
     const label = chosen?.selectedOptions?.[0]?.textContent || "";
-    if (chosen?.value && title && !title.dataset.touched) title.value = `Copia de ${label}`;
-  });
+    if (chosen?.value && title && !title.dataset.touched && !String(title.value || "").trim()) title.value = `Copia de ${label}`;
+    if (!plan) return;
+    if (!chosen?.value) {
+      plan.hidden = true;
+      plan.textContent = "";
+      return;
+    }
+    const parts = [];
+    if (qs("#f-reuse-agenda")?.checked) parts.push("la estructura de la agenda");
+    if (qs("#f-reuse-votes")?.checked) parts.push("la configuración de las votaciones, como borradores");
+    plan.hidden = false;
+    plan.textContent = parts.length
+      ? `Desde “${label}” se copiará ${parts.join(" y ")}. Se conservan el nombre, la fecha y el resto de campos que ya editaste. No se copian votos, asistencia, envíos, enlaces ni evidencias.`
+      : `No se copiará contenido desde “${label}” porque ninguna opción está marcada.`;
+  };
+  qs("#f-reuse")?.addEventListener("change", explainReuse);
+  qs("#f-reuse-agenda")?.addEventListener("change", explainReuse);
+  qs("#f-reuse-votes")?.addEventListener("change", explainReuse);
   await loadReuseSources();
 }
 
@@ -91,6 +108,7 @@ async function loadReuseSources() {
   const select = qs("#f-reuse");
   const phId = qs("#f-ph")?.value;
   if (!select || !phId) return;
+  select.setAttribute("aria-busy", "true");
   const current = select.value;
   const list = await api(`/api/assemblies?propertyHorizontalId=${encodeURIComponent(phId)}`).catch(() => []);
   const rows = (Array.isArray(list) ? list : []).filter((row) => String(row.id) !== String(assemblyId || ""));
@@ -98,6 +116,7 @@ async function loadReuseSources() {
     .map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title || "Asamblea")}</option>`)
     .join("")}`;
   if ([...select.options].some((option) => option.value === current)) select.value = current;
+  select.removeAttribute("aria-busy");
 }
 
 async function applyReuse(targetId) {
@@ -612,14 +631,47 @@ async function loadReview() {
   qs("#result-actions").hidden = true;
 }
 
-function paintResult() {
+function channelLabel(name) {
+  const map = { Email: "Correo", Portal: "Portal", WhatsApp: "WhatsApp", Sms: "SMS", SMS: "SMS" };
+  return map[name] || name || "Canal";
+}
+
+function channelOutcome(status) {
+  if (status === "Delivered" || status === "Read") return "confirmada";
+  if (status === "Sent") return "aceptada";
+  if (status === "Failed" || status === "Bounced" || status === "DeadLetter") return "fallida";
+  if (status === "Skipped") return "omitida";
+  return "en curso";
+}
+
+async function paintResult() {
   qs("#review-heading").textContent = "Resultado del envío";
-  const failed = convocation.preview?.failedCount;
+  qs("#review-body").innerHTML = `<p role="status">Cargando el resultado de los canales solicitados…</p>`;
+  qs("#result-actions").hidden = true;
+  const requested = Array.isArray(convocation.channels) && convocation.channels.length ? convocation.channels : ["Portal"];
+  const deliveries = await api(`/api/convocations/${convocation.id}/deliveries`).catch(() => []);
+  const rows = Array.isArray(deliveries) ? deliveries : [];
+  const lines = requested.map((channel) => {
+    const mine = rows.filter((row) => row.channel === channel);
+    if (!mine.length) return `${channelLabel(channel)}: solicitud registrada, sin entrega confirmada.`;
+    const counts = new Map();
+    mine.forEach((row) => {
+      const key = channelOutcome(row.status);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    const detail = [...counts.entries()]
+      .map(([key, count]) => (key === "en curso" ? `${count} en curso` : `${count} ${key}${count === 1 ? "" : "s"}`))
+      .join(", ");
+    return `${channelLabel(channel)}: ${detail}.`;
+  });
+  const askedEmail = requested.includes("Email");
+  const note = askedEmail
+    ? "Aceptada significa que el envío fue recibido por el canal. Confirmada significa que llegó al destinatario."
+    : "Esta convocatoria no solicitó correo. Solo se muestran los canales pedidos.";
   qs("#review-body").innerHTML = `
-    <p>El envío quedó ${convocation.status === "Partial" || convocation.status === "Failed" ? "con pendientes" : "solicitado"}.</p>
-    <p>${convocation.recipients?.length || 0} destinatarios en la convocatoria.</p>
-    <p class="text-secondary">Una entrega en el portal no confirma que el correo haya llegado.</p>
-    ${failed ? `<p>${failed} entregas requieren atención.</p>` : ""}`;
+    <p>Canales solicitados: ${requested.map((channel) => escapeHtml(channelLabel(channel))).join(", ")}.</p>
+    ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+    <p class="text-secondary">${escapeHtml(note)}</p>`;
   qs("#preview-frame-wrap").innerHTML = "";
   qs("#result-actions").hidden = false;
   qs("#result-actions").innerHTML = `
@@ -772,6 +824,8 @@ async function boot() {
   }
   const requested = Number(params.get("step"));
   await showStep(requested >= 1 && requested <= 4 && (assemblyId || requested === 1) ? requested : pendingStep(), { push: false });
+  const next = qs("#btn-next");
+  if (next) next.disabled = false;
   history.replaceState({ step }, "", urlFor(step));
   qs("#form-assembly").addEventListener("input", markDirty);
   qs("#f-modality").addEventListener("change", syncPlace);

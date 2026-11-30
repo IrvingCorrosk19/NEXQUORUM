@@ -214,7 +214,7 @@
       <div class="checkin-shell">
         <div class="stack">
           <div id="checkin-summary" class="checkin-summary" aria-label="Resumen de participantes"></div>
-          <details class="checkin-quorum" open>
+          <details class="checkin-quorum">
             <summary>Quórum e indicadores</summary>
             <div class="checkin-quorum__body">
               <div>
@@ -229,7 +229,7 @@
               </div>
               <div>
                 <div class="muted">Recientes</div>
-                <div id="recent-root" class="recent-list muted">Sin cambios de presencia aún</div>
+                <div id="recent-root" class="recent-list muted">Cargando…</div>
               </div>
             </div>
           </details>
@@ -300,6 +300,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js" crossorigin="anonymous"></script>
-  <script type="module" src="/js/modules/checkin-app.js?v=ops1"></script>
+  <script type="module" src="/js/modules/checkin-app.js?v=ops2"></script>
 </body>
 </html>

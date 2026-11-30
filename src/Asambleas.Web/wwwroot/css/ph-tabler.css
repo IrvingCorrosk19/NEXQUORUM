@@ -1918,12 +1918,20 @@ dialog.app-sheet::backdrop,
 
 .layout-tabler .conv-picker li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.5rem 0.65rem;
   border: 1px solid rgba(16, 43, 63, 0.1);
   border-radius: 0.65rem;
   background: #fff;
+}
+
+.layout-tabler .conv-picker li > span {
+  min-width: 0;
+  flex: 1 1 12rem;
 }
 
 .layout-tabler .conv-picker.is-invalid {

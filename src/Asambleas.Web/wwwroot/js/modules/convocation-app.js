@@ -227,15 +227,37 @@ function isPendingRecipient(row) {
   return row.deliveryStatus === "NotSent" || row.deliveryStatus === "Failed" || row.deliveryStatus === "Pending";
 }
 
-function rememberDraft(id, { push = true } = {}) {
+let detailEpoch = 0;
+
+function rememberDraft(id, { push = true, panel } = {}) {
+  const chosen = panel === undefined ? panelFromHash() : panel;
   const url = new URL(location.href);
-  url.hash = id ? `c=${id}` : "";
+  url.hash = id ? (chosen ? `c=${id}&panel=${chosen}` : `c=${id}`) : "";
   const next = `${url.pathname}${url.search}${url.hash}`;
   const current = `${location.pathname}${location.search}${location.hash}`;
   if (next === current) return;
-  const state = { convocationId: id || null };
+  const state = { convocationId: id || null, panel: chosen || null };
   if (push) history.pushState(state, "", next);
   else history.replaceState(state, "", next);
+}
+
+function showConvPanel(name, { updateHash = true } = {}) {
+  const root = qs("#detail-body");
+  if (!root) return;
+  const panelName = name || "summary";
+  root.querySelectorAll("[data-conv-tab]").forEach((other) => {
+    const on = other.getAttribute("data-conv-tab") === panelName;
+    other.setAttribute("aria-selected", on ? "true" : "false");
+    other.classList.toggle("btn-secondary", on);
+    other.classList.toggle("btn-ghost", !on);
+  });
+  root.querySelectorAll("[data-conv-panel]").forEach((panel) => {
+    panel.hidden = panel.getAttribute("data-conv-panel") !== panelName;
+  });
+  if (updateHash && selectedId) rememberDraft(selectedId, { push: false, panel: panelName });
+  if (panelName === "preview") requestAnimationFrame(() => fitPreviewFrame());
+  const tab = root.querySelector(`[data-conv-tab="${panelName}"]`);
+  tab?.focus?.({ preventScroll: true });
 }
 
 function normalizeOwnerList(data) {
@@ -695,9 +717,12 @@ async function loadEmailPreview(id) {
 }
 
 async function openDetail(id, opener, { pushHash = true } = {}) {
+  const epoch = ++detailEpoch;
+  const requestedPanel = panelFromHash();
   selectedId = id;
-  rememberDraft(id, { push: pushHash });
+  rememberDraft(id, { push: pushHash, panel: requestedPanel });
   const detail = await api(`/api/convocations/${id}`);
+  if (epoch !== detailEpoch) return;
   selectedDetail = detail;
   const panel = qs("#detail-panel");
   const sheet = qs("#create-sheet");
@@ -767,32 +792,23 @@ async function openDetail(id, opener, { pushHash = true } = {}) {
       </div>
     </section>
     <section class="conv-section" data-conv-panel="deliveries" hidden>
-      <div id="deliveries" class="conv-deliveries"></div>
+      <div id="deliveries" class="conv-deliveries"><p role="status">Cargando entregas…</p></div>
     </section>
   `;
   qs("#detail-body").querySelectorAll("[data-conv-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const name = btn.getAttribute("data-conv-tab");
-      qs("#detail-body").querySelectorAll("[data-conv-tab]").forEach((other) => {
-        const on = other === btn;
-        other.setAttribute("aria-selected", on ? "true" : "false");
-        other.classList.toggle("btn-secondary", on);
-        other.classList.toggle("btn-ghost", !on);
-      });
-      qs("#detail-body").querySelectorAll("[data-conv-panel]").forEach((panel) => {
-        panel.hidden = panel.getAttribute("data-conv-panel") !== name;
-      });
-      if (name === "preview") requestAnimationFrame(() => fitPreviewFrame());
+      if (selectedId) rememberDraft(selectedId, { push: true, panel: name });
+      showConvPanel(name, { updateHash: false });
     });
   });
   qs("#conv-preview-open")?.addEventListener("click", () => openPreviewFallback());
   qs("#btn-edit-convocation")?.addEventListener("click", () => beginEdit(detail));
-  const initialPanel = panelFromHash();
-  if (initialPanel) qs(`#detail-body [data-conv-tab="${initialPanel}"]`)?.click();
+  if (epoch !== detailEpoch) return;
+  showConvPanel(panelFromHash() || requestedPanel || "summary", { updateHash: true });
 
   if (!alreadySent) wireRecipientPicker();
 
-  titleEl?.focus?.({ preventScroll: true });
   await loadEmailPreview(id);
   await refreshList();
 
@@ -1329,8 +1345,8 @@ async function init() {
             title: "Envío parcial",
             actionLabel: "Ver entregas",
             onAction: () => {
-              location.hash = `c=${selectedId}`;
-              openDetail(selectedId);
+              rememberDraft(selectedId, { push: true, panel: "deliveries" });
+              openDetail(selectedId, undefined, { pushHash: false });
             },
             ttlMs: 12000
           }

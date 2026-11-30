@@ -174,6 +174,21 @@ function renderMinutes(data) {
       ${(c.notes || []).map((n) => `<p class="muted">• ${escapeHtml(n)}</p>`).join("")}
     </section>
   `;
+  revealRequestedMotion();
+}
+
+function revealRequestedMotion() {
+  const id = (location.hash || "").replace(/^#/, "");
+  if (!/^motion-[0-9a-f-]{36}$/i.test(id)) return;
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.tabIndex = -1;
+  target.style.scrollMarginTop = "6.5rem";
+  const place = () => {
+    target.scrollIntoView({ block: "start", behavior: "auto" });
+    target.focus({ preventScroll: true });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(place));
 }
 
 async function init() {
@@ -184,7 +199,11 @@ async function init() {
     linkDash.href = `/dashboard.html?assemblyId=${assemblyId}`;
     linkDash.textContent = t("back");
   }
-  qs("#btn-print")?.addEventListener("click", () => window.print());
+  const printBtn = qs("#btn-print");
+  if (printBtn) {
+    printBtn.disabled = true;
+    printBtn.addEventListener("click", () => window.print());
+  }
   const linkEv = qs("#link-evidence");
   if (linkEv) linkEv.href = `/evidence.html?assemblyId=${assemblyId}`;
 
@@ -210,6 +229,7 @@ async function init() {
   }
 
   renderMinutes(result.data);
+  if (printBtn) printBtn.disabled = false;
 }
 
 init().catch((error) => {
