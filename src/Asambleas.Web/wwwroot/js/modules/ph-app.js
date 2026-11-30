@@ -51,6 +51,7 @@ let myMemberships = [];
 let phAssemblies = [];
 let asmFilter = "upcoming";
 let asmSearch = "";
+let restoredFilterPh = null;
 let phFormBinder = null;
 /** @type {Map<string, number>} */
 const phTabFreshAt = new Map();
@@ -1420,6 +1421,19 @@ async function loadAssemblies({ soft = false } = {}) {
   const host = $("#ph-assemblies-list");
   if (!host) return;
   const requestPh = String(currentPhId);
+  if (restoredFilterPh !== requestPh) {
+    restoredFilterPh = requestPh;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`asambleas.asmFilter.${requestPh}`) || "null");
+      if (saved?.filter) asmFilter = saved.filter;
+      if (typeof saved?.q === "string") asmSearch = saved.q;
+      const search = $("#asm-search");
+      if (search && typeof saved?.q === "string") search.value = saved.q;
+      syncAsmFilterButtons();
+    } catch {
+      /* keep the default filter */
+    }
+  }
   if (assembliesLoadInflight && assembliesLoadPh === requestPh) {
     return assembliesLoadInflight;
   }
@@ -1563,6 +1577,16 @@ function assemblyListTimeBucket(entry) {
 function renderAssembliesList() {
   const host = $("#ph-assemblies-list");
   if (!host) return;
+  if (currentPhId) {
+    try {
+      sessionStorage.setItem(
+        `asambleas.asmFilter.${currentPhId}`,
+        JSON.stringify({ filter: asmFilter, q: asmSearch })
+      );
+    } catch {
+      /* the list still works without the saved filter */
+    }
+  }
   const filterLabels = {
     upcoming: "Próximas",
     overdue: "Atrasadas",
@@ -1627,6 +1651,7 @@ function renderAssembliesList() {
           minute: "2-digit"
         });
     const id = encodeURIComponent(e.assemblyId);
+    const detailHref = `/dashboard.html?assemblyId=${id}`;
     const bucket = assemblyListBucket(e.status);
     const primary = resolvePrimaryAction(e, { assemblyId: e.assemblyId });
     const prep = preparationAction(e);
@@ -1679,11 +1704,12 @@ function renderAssembliesList() {
     return {
       table: `
         <tr data-assembly-id="${escapeHtml(String(e.assemblyId))}" data-ph-id="${escapeHtml(String(e.propertyHorizontalId || currentPhId))}">
-          <td><strong>${escapeHtml(e.title)}</strong></td>
+          <td><a href="${detailHref}"><strong>${escapeHtml(e.title)}</strong></a></td>
           <td class="text-secondary">${escapeHtml(when)}</td>
           <td><span class="${badgeClass}">${escapeHtml(statusLabelEs(e.status))}</span></td>
           <td class="w-1">
             <button type="button" class="btn btn-ghost btn-sm" data-asm-summary="${id}">Consultar</button>
+            <a class="btn btn-secondary btn-sm" href="${detailHref}">Ver detalle</a>
             <a class="btn btn-primary btn-sm" href="${primaryHref}">${escapeHtml(primaryLabel)}</a>
           </td>
         </tr>`,
@@ -1692,13 +1718,14 @@ function renderAssembliesList() {
         <div class="card-body">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div>
-              <strong>${escapeHtml(e.title)}</strong>
+              <a href="${detailHref}"><strong>${escapeHtml(e.title)}</strong></a>
               <p class="text-secondary mb-0">${escapeHtml(when)} · ${escapeHtml(e.modality || "—")}${e.assemblyKind ? ` · ${escapeHtml(e.assemblyKind)}` : ""}</p>
             </div>
             <span class="${badgeClass}">${escapeHtml(statusLabelEs(e.status))}</span>
           </div>
           <div class="mt-3 d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-ghost btn-sm" data-asm-summary="${id}">Consultar</button>
+            <a class="btn btn-secondary btn-sm" href="${detailHref}">Ver detalle</a>
             <a class="btn btn-${compact ? "secondary" : "primary"} btn-sm" href="${primaryHref}">${escapeHtml(primaryLabel)}</a>
             ${secondary}
             ${moreMenu}

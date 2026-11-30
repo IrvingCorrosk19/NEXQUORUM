@@ -159,6 +159,11 @@ public sealed record RegenerateAccessLinkRequest(
     string Reason = "",
     string? IdempotencyKey = null);
 
+public sealed record ChannelDeliveryStateDto(
+    string Channel,
+    string Status,
+    bool Requested);
+
 public sealed record ConvocationRecipientDeliveryDto(
     Guid RecipientId,
     string DisplayName,
@@ -167,7 +172,9 @@ public sealed record ConvocationRecipientDeliveryDto(
     string DeliveryStatus,
     DateTimeOffset? LastSentAtUtc,
     int EmailAttemptCount,
-    bool CanResend);
+    bool CanResend,
+    bool PendingOnRequestedChannels = false,
+    IReadOnlyList<ChannelDeliveryStateDto>? Channels = null);
 
 public sealed record SendPreviewDto(
     int RecipientCount,

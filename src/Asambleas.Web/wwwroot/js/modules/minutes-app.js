@@ -137,7 +137,7 @@ function renderMinutes(data) {
                 const motion = m.motion || m;
                 const results = m.results;
                 const session = m.closedSession || m.session;
-                return `<article class="minutes-block">
+                return `<article class="minutes-block" id="motion-${escapeHtml(motion.id || "")}">
                   <h4>${escapeHtml(motion.code || "")} — ${escapeHtml(motion.title || "")}</h4>
                   <p>${escapeHtml(motion.body || "")}</p>
                   ${

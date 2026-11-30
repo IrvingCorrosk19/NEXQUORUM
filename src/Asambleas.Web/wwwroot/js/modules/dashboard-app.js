@@ -276,14 +276,38 @@ function paintDashboard(user, assembly, readiness, operator, counts = null) {
   const deskPresent = c.deskPresent ?? c.DeskPresent;
   const motionsValue = c.motions ?? c.Motions;
   const figure = (value) => (value == null ? "—" : String(value));
-  qs("#assembly-stat-strip").innerHTML = `
-    <div class="ia-stat"><div class="ia-stat__value">${prepTotal ? `${prepDone}/${prepTotal}` : "—"}</div><div class="ia-stat__label">Preparación</div></div>
-    <div class="ia-stat"><div class="ia-stat__value">${figure(ownerCount)}</div><div class="ia-stat__label">Propietarios convocados</div></div>
-    <div class="ia-stat"><div class="ia-stat__value">${figure(accreditedCount)}</div><div class="ia-stat__label">Propietarios acreditados</div></div>
-    <div class="ia-stat"><div class="ia-stat__value">${figure(deskCount)}</div><div class="ia-stat__label">Personal de mesa inscrito</div>${deskPresent == null ? "" : `<div class="ia-stat__hint">Mesa presente: ${deskPresent}</div>`}</div>
-    <div class="ia-stat ia-stat--quorum"><div class="ia-stat__value">${escapeHtml(quorumStat.value)}</div><div class="ia-stat__label">Quórum</div>${quorumStat.hint ? `<div class="ia-stat__hint">${escapeHtml(quorumStat.hint)}</div>` : ""}</div>
-    <div class="ia-stat"><div class="ia-stat__value">${figure(motionsValue)}</div><div class="ia-stat__label">Votaciones</div></div>
-    <p class="ia-stat-help">La mesa inscrita no aporta coeficiente. Solo los propietarios acreditados cuentan para el quórum.</p>`;
+  const stage = ["Completed", "Cancelled"].includes(assembly.status)
+    ? "done"
+    : ["InProgress", "Paused", "CheckIn"].includes(assembly.status)
+      ? "live"
+      : "before";
+  const prepStat = `<div class="ia-stat"><div class="ia-stat__value">${prepTotal ? `${prepDone}/${prepTotal}` : "—"}</div><div class="ia-stat__label">Preparación</div></div>`;
+  const ownersStat = `<div class="ia-stat"><div class="ia-stat__value">${figure(ownerCount)}</div><div class="ia-stat__label">Propietarios convocados</div></div>`;
+  const accreditedStat = `<div class="ia-stat"><div class="ia-stat__value">${figure(accreditedCount)}</div><div class="ia-stat__label">Propietarios acreditados</div></div>`;
+  const deskStat = `<div class="ia-stat"><div class="ia-stat__value">${figure(deskCount)}</div><div class="ia-stat__label">Personal de mesa inscrito</div>${deskPresent == null ? "" : `<div class="ia-stat__hint">Mesa presente: ${deskPresent}</div>`}</div>`;
+  const quorumBox = `<div class="ia-stat ia-stat--quorum"><div class="ia-stat__value">${escapeHtml(quorumStat.value)}</div><div class="ia-stat__label">Quórum actual</div>${quorumStat.hint ? `<div class="ia-stat__hint">${escapeHtml(quorumStat.hint)}</div>` : ""}</div>`;
+  const motionsStat = `<div class="ia-stat"><div class="ia-stat__value">${figure(motionsValue)}</div><div class="ia-stat__label">Votaciones</div></div>`;
+  const aid = encodeURIComponent(assemblyId);
+  const doneLinks = `<div class="ia-stat"><div class="ia-stat__value"><a href="/minutes.html?assemblyId=${aid}#sec-motions">Resultados</a></div><div class="ia-stat__label">Consulta</div><div class="ia-stat__hint"><a href="/minutes.html?assemblyId=${aid}">Acta</a> · <a href="/expediente.html?assemblyId=${aid}">Expediente</a></div></div>`;
+  const closedQuorum = `<div class="ia-stat"><div class="ia-stat__value">${escapeHtml(formatClosedQuorum(assembly))}</div><div class="ia-stat__label">Instantánea de quórum al cierre</div></div>`;
+  const prepPanel = qs("#readiness-panel");
+  if (prepPanel) prepPanel.hidden = stage === "live" && location.hash !== "#readiness";
+  const extra = stage === "before"
+    ? `<details><summary>Más indicadores</summary>${deskStat}${quorumBox}${motionsStat}</details>`
+    : stage === "live"
+      ? `<details><summary>Preparación y demás indicadores</summary>${prepStat}${ownersStat}${deskStat}</details>`
+      : `<details><summary>Más indicadores</summary>${prepStat}${ownersStat}${accreditedStat}${deskStat}${motionsStat}</details>`;
+  const lead = stage === "before"
+    ? `${prepStat}${ownersStat}${accreditedStat}`
+    : stage === "live"
+      ? `${quorumBox}${accreditedStat}${motionsStat}`
+      : `${doneLinks}${closedQuorum}`;
+  const help = stage === "done"
+    ? "La instantánea de cierre no es el quórum en vivo. El acta provisional y el acta sellada se distinguen en Acta y en el expediente."
+    : stage === "live"
+      ? "El quórum de esta pantalla es el actual. Cerrar una votación conserva la instantánea de ese momento, no este número."
+      : "Antes del inicio, lo primero es lo que falta para convocar. Consultar el resumen no registra presencia ni abre la sala.";
+  qs("#assembly-stat-strip").innerHTML = `${lead}${extra}<p class="ia-stat-help">${help} La mesa inscrita no aporta coeficiente. Solo los propietarios acreditados cuentan para el quórum.</p>`;
 
   writeIaContext({ phId, phName, assemblyId, assemblyTitle: title, assemblyStatus: assembly.status || "" });
 

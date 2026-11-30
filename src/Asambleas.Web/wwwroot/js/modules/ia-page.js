@@ -94,9 +94,11 @@ export async function bootIaPage(opts) {
 
   if (resolveContext) {
     const extra = await resolveContext(user);
-    phId = extra.phId ?? phId;
+    if (Object.prototype.hasOwnProperty.call(extra, "phId")) phId = extra.phId || null;
+    else phId = extra.phId ?? phId;
     phName = extra.phName ?? phName;
-    assemblyId = extra.assemblyId ?? assemblyId;
+    if (Object.prototype.hasOwnProperty.call(extra, "assemblyId")) assemblyId = extra.assemblyId || null;
+    else assemblyId = extra.assemblyId ?? assemblyId;
     assemblyTitle = extra.assemblyTitle ?? assemblyTitle;
     assemblyStatus = extra.assemblyStatus ?? assemblyStatus;
     if (extra.breadcrumbs?.length) crumbs = extra.breadcrumbs;

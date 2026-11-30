@@ -48,9 +48,9 @@ const STATUS_LABELS = {
 function motionBucket(m) {
   const design = String(m.designStatus || "Draft");
   const status = String(m.status || "");
-  if (status === "Open" || status === "InProgress") return "live";
-  if (status === "Closed" || status === "Completed") return "closed";
-  if (design === "Ready" || design === "Published") return "ready";
+  if (status === "Voting" || status === "Open" || status === "InProgress") return "live";
+  if (["Approved", "Rejected", "NoValidDecision", "Cancelled", "Closed", "Completed"].includes(status)) return "closed";
+  if (design === "Ready" || design === "Published" || status === "Presented") return "ready";
   return "draft";
 }
 
@@ -60,8 +60,15 @@ function assemblyIsClosed() {
 
 function motionStatusLabel(m) {
   const status = String(m.status || "");
-  if (status === "Open" || status === "InProgress") return "En vivo";
-  if (status === "Closed" || status === "Completed" || status === "Approved" || status === "Rejected") return "Cerrada";
+  const bucket = motionBucket(m);
+  if (bucket === "live") return "En vivo";
+  if (bucket === "closed") {
+    if (status === "Approved") return "Cerrada · Aprobada";
+    if (status === "Rejected") return "Cerrada · Rechazada";
+    if (status === "NoValidDecision") return "Cerrada · Sin decisión válida";
+    if (status === "Cancelled") return "Cerrada · Anulada";
+    return "Cerrada";
+  }
   if (assemblyIsClosed()) return "No sometida a votación";
   return DESIGN_LABELS[m.designStatus] || DESIGN_LABELS.Draft;
 }
@@ -226,6 +233,8 @@ function studioLocation() {
     url.searchParams.delete("view");
     url.searchParams.delete("motionId");
   }
+  if (voteFilter && voteFilter !== "all") url.searchParams.set("filter", voteFilter);
+  else url.searchParams.delete("filter");
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -362,12 +371,19 @@ async function createNewVote() {
   openVoteEditor(null, blankVoteTemplate);
 }
 
+function suggestTitle(question) {
+  const text = String(question || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.length > 72 ? `${text.slice(0, 71).trimEnd()}…` : text;
+}
+
 function defaultVoteDraft(template, agendaItemId) {
   const t = template || TEMPLATES[0];
   return {
     agendaItemId: agendaItemId || state.agenda[0]?.id || "",
     code: `V-${Date.now().toString().slice(-6)}`,
-    title: t.title,
+    title: suggestTitle(t.question) || t.title,
+    titleEdited: false,
     body: t.question,
     questionText: t.question,
     instructions: "",
@@ -553,7 +569,7 @@ function primaryActionForMotion(m) {
   }
   const bucket = motionBucket(m);
   if (bucket === "closed") {
-    return `<a class="btn btn-secondary btn-sm" href="/lobby.html?assemblyId=${encodeURIComponent(assemblyId)}">Ver resultados</a>`;
+    return `<a class="btn btn-primary btn-sm" href="/minutes.html?assemblyId=${encodeURIComponent(assemblyId)}#motion-${encodeURIComponent(m.id)}">Ver resultado</a>`;
   }
   if (bucket === "live") {
     return `<a class="btn btn-primary btn-sm" href="/lobby.html?assemblyId=${encodeURIComponent(assemblyId)}">Administrar</a>`;
@@ -857,6 +873,7 @@ function openVoteEditor(motion, template, agendaItemId, historyMode = "push") {
         title: motion.title,
         body: motion.body,
         questionText: motion.questionText || motion.title,
+        titleEdited: true,
         instructions: motion.instructions || "",
         ballotKind: motion.ballotKind || "FavorAgainstAbstain",
         calculationMethod: motion.calculationMethod || "Coefficient",
@@ -1097,8 +1114,9 @@ function renderVoteEditor() {
     return;
   }
 
-  const sync = () => {
-    readVoteDraftFromDom();
+  const sync = (event) => {
+    const id = event?.target?.id;
+    readVoteDraftFromDom(id === "v-title" ? "title" : id === "v-question" ? "question" : "");
     const rule = qs("#v-rule")?.value;
     const thField = qs("#v-threshold-field");
     const thInput = qs("#v-threshold");
@@ -1154,10 +1172,13 @@ function renderVoteEditor() {
   updateBallotLive();
 }
 
-function readVoteDraftFromDom() {
+function readVoteDraftFromDom(source) {
   const d = state.draft;
   d.questionText = qs("#v-question")?.value || "";
-  d.title = qs("#v-title")?.value || d.questionText;
+  const titleEl = qs("#v-title");
+  if (source === "title") d.titleEdited = true;
+  if (source === "question" && !d.titleEdited && titleEl) titleEl.value = suggestTitle(d.questionText);
+  d.title = titleEl?.value || suggestTitle(d.questionText) || d.questionText;
   d.body = d.questionText || d.title;
   d.instructions = qs("#v-instructions")?.value || "";
   d.agendaItemId = qs("#v-agenda")?.value || "";
@@ -1180,11 +1201,17 @@ function updateBallotLive() {
   live.innerHTML = `
     <p class="command-eyebrow">Vista participante</p>
     <p><strong>${escapeHtml(d.questionText || d.title || "Pregunta")}</strong></p>
-    <p class="muted">Método: ${escapeHtml(calculationMethodLabel(d.calculationMethod))}${
-      d.decisionRuleCode === "QualifiedMajority" && d.requiredThresholdPercent != null
-        ? ` · Umbral ${escapeHtml(String(d.requiredThresholdPercent))}%`
-        : ""
-    }</p>
+    <p class="muted">Método: ${escapeHtml(calculationMethodLabel(d.calculationMethod))} · Mayoría: ${escapeHtml(
+      d.decisionRuleCode === "QualifiedMajority"
+        ? `calificada${d.requiredThresholdPercent != null && d.requiredThresholdPercent !== "" ? ` ${d.requiredThresholdPercent}%` : ""}`
+        : "simple"
+    )} · Visibilidad: ${escapeHtml(
+      d.defaultResultVisibilityPolicy === "LiveResults"
+        ? "en vivo"
+        : d.defaultResultVisibilityPolicy === "PresidentOnlyLive"
+          ? "solo mesa"
+          : "oculta hasta el cierre"
+    )} · ${d.isSecret ? "Secreta" : "Nominal"}</p>
     ${choices.map((c) => `<button type="button" class="choice" disabled>${escapeHtml(c)}</button>`).join("")}
   `;
 }
@@ -1535,7 +1562,17 @@ function showRouteFailure(message) {
   el.append(button);
 }
 
+function readVoteFilterFromUrl() {
+  try {
+    const filter = new URL(location.href).searchParams.get("filter") || "all";
+    if (["all", "draft", "ready", "live", "closed"].includes(filter)) voteFilter = filter;
+  } catch {
+    /* keep the current filter */
+  }
+}
+
 function restoreStudioRoute({ historyMode = "keep" } = {}) {
+  readVoteFilterFromUrl();
   let motionId = null;
   try {
     const url = new URL(location.href);
@@ -1545,6 +1582,7 @@ function restoreStudioRoute({ historyMode = "keep" } = {}) {
   }
   if (motionId == null) {
     if (state.studioView !== "list") enterListMode({ keepFilters: true, syncUrl: false });
+    else renderLists();
     return;
   }
   if (!canOpenVoteEditor()) {
@@ -1666,6 +1704,7 @@ async function init() {
     }
   });
 
+  readVoteFilterFromUrl();
   document.querySelectorAll("#vote-filters button").forEach((btn) => {
     btn.addEventListener("click", () => {
       voteFilter = btn.dataset.filter || "all";
@@ -1673,6 +1712,7 @@ async function init() {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false")
       );
       renderLists();
+      syncStudioUrl({ historyMode: "push" });
     });
   });
   qs("#vote-search")?.addEventListener("input", (e) => {

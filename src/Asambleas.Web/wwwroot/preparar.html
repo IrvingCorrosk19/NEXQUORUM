@@ -66,6 +66,16 @@
                   <input id="f-title" class="form-control" maxlength="200" required autocomplete="off" />
                   <span class="field-error" id="err-title" hidden></span>
                 </label>
+                <fieldset>
+                  <legend>Reutilizar de otra asamblea del mismo PH</legend>
+                  <p class="text-secondary">Opcional. Puedes copiar la estructura de la agenda y la configuración de las votaciones. No se copian votos, asistencia, envíos, enlaces ni evidencias, y nada se publica ni se envía.</p>
+                  <label>Asamblea de origen
+                    <select id="f-reuse" class="form-select"><option value="">No reutilizar</option></select>
+                  </label>
+                  <label><input id="f-reuse-agenda" type="checkbox" checked /> Copiar estructura de agenda</label>
+                  <label><input id="f-reuse-votes" type="checkbox" /> Copiar configuración de votaciones</label>
+                  <p id="reuse-status" class="text-secondary" role="status"></p>
+                </fieldset>
                 <label>Tipo
                   <select id="f-kind" class="form-select">
                     <option value="ORDINARY">Ordinaria</option>
@@ -187,6 +197,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="/js/modules/preparar-app.js?v=flow4"></script>
+  <script type="module" src="/js/modules/preparar-app.js?v=ops1"></script>
 </body>
 </html>

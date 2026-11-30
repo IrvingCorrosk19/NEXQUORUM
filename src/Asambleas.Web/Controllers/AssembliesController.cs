@@ -29,8 +29,10 @@ public sealed class AssembliesController : ControllerBase
 
     [HttpGet]
     [Authorize(Policy = Permissions.AssemblyView)]
-    public Task<IReadOnlyList<AssemblySummaryDto>> List(CancellationToken cancellationToken) =>
-        _assemblies.ListForCurrentUserAsync(cancellationToken);
+    public Task<IReadOnlyList<AssemblySummaryDto>> List(
+        [FromQuery] Guid? propertyHorizontalId,
+        CancellationToken cancellationToken) =>
+        _assemblies.ListForCurrentUserAsync(propertyHorizontalId, cancellationToken);
 
     [HttpGet("{assemblyId:guid}")]
     [Authorize(Policy = Permissions.AssemblyView)]

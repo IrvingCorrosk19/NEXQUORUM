@@ -68,26 +68,24 @@ public sealed class ConvocationService
             .GroupBy(r => r.ConvocationId)
             .Select(g => new { ConvocationId = g.Key, Total = g.Count(), Valid = g.Count(x => x.IsValid) })
             .ToListAsync(cancellationToken);
-        var deliveryStats = await _db.CommunicationDeliveries
+        var deliveryRows = await _db.CommunicationDeliveries
             .AsNoTracking()
             .Where(d => ids.Contains(d.ConvocationId))
-            .GroupBy(d => d.ConvocationId)
-            .Select(g => new
-            {
-                ConvocationId = g.Key,
-                Pending = g.Count(x => x.Status == DeliveryStatus.Pending || x.Status == DeliveryStatus.Queued),
-                Accepted = g.Count(x => x.Status == DeliveryStatus.Sent),
-                Confirmed = g.Count(x => x.Status == DeliveryStatus.Delivered || x.Status == DeliveryStatus.Read),
-                Failed = g.Count(x => x.Status == DeliveryStatus.Failed
-                    || x.Status == DeliveryStatus.Bounced
-                    || x.Status == DeliveryStatus.DeadLetter)
-            })
+            .Select(d => new { d.ConvocationId, d.Channel, d.Status })
             .ToListAsync(cancellationToken);
 
         return rows.Select(c =>
         {
             var stats = recipientStats.FirstOrDefault(s => s.ConvocationId == c.Id);
-            var deliveries = deliveryStats.FirstOrDefault(s => s.ConvocationId == c.Id);
+            var requested = ParseChannels(c.ChannelsJson).ToHashSet();
+            var mine = deliveryRows.Where(d => d.ConvocationId == c.Id && requested.Contains(d.Channel)).ToList();
+            var deliveries = new
+            {
+                Pending = mine.Count(x => x.Status is DeliveryStatus.Pending or DeliveryStatus.Queued),
+                Accepted = mine.Count(x => x.Status == DeliveryStatus.Sent),
+                Confirmed = mine.Count(x => x.Status is DeliveryStatus.Delivered or DeliveryStatus.Read),
+                Failed = mine.Count(x => x.Status is DeliveryStatus.Failed or DeliveryStatus.Bounced or DeliveryStatus.DeadLetter)
+            };
             return new ConvocationSummaryDto(
                 c.Id,
                 c.AssemblyId,
@@ -617,34 +615,53 @@ public sealed class ConvocationService
             throw new DomainException("NO_RECIPIENTS", "Selecciona al menos un destinatario válido.");
         }
 
+        var requestedChannels = ParseChannels(c.ChannelsJson).Select(channel => channel.ToString()).ToList();
+        var deliveryFacts = await _db.CommunicationDeliveries.AsNoTracking()
+            .Where(d => d.ConvocationId == convocationId)
+            .Select(d => new { d.RecipientId, d.Channel, d.Status, d.SentAtUtc, d.CreatedAtUtc })
+            .ToListAsync(cancellationToken);
+        var factsByRecipient = deliveryFacts
+            .GroupBy(d => d.RecipientId)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Select(d => new RecipientChannelRollup.DeliveryFact(
+                        d.Channel.ToString(),
+                        d.Status.ToString(),
+                        d.SentAtUtc,
+                        d.CreatedAtUtc))
+                    .ToList());
+
         if (request.OnlyFailedOrPending)
         {
-            var okIds = await _db.CommunicationDeliveries.AsNoTracking()
-                .Where(d => d.ConvocationId == convocationId
-                            && d.Channel == CommunicationChannel.Email
-                            && (d.Status == DeliveryStatus.Sent || d.Status == DeliveryStatus.Delivered))
-                .Select(d => d.RecipientId)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-            var okSet = okIds.ToHashSet();
-            recipients = recipients.Where(r => !okSet.Contains(r.Id)).ToList();
+            recipients = recipients.Where(r =>
+            {
+                factsByRecipient.TryGetValue(r.Id, out var facts);
+                return RecipientChannelRollup.Evaluate(
+                    requestedChannels,
+                    facts ?? [],
+                    r.IsValid,
+                    DateTimeOffset.UtcNow,
+                    TimeSpan.FromSeconds(45)).PendingOnRequestedChannels;
+            }).ToList();
             if (recipients.Count == 0)
             {
                 throw new DomainException("NOTHING_TO_RESEND", "No hay destinatarios pendientes o fallidos.");
             }
         }
 
-        // Rate limit: block if any selected recipient was emailed in the last 45 seconds.
+        // Rate limit: block a second send to the same requested channel within 45 seconds.
         var recentCutoff = DateTimeOffset.UtcNow.AddSeconds(-45);
-        var recentlySent = await _db.CommunicationDeliveries.AsNoTracking()
-            .Where(d => d.ConvocationId == convocationId
-                        && d.Channel == CommunicationChannel.Email
+        var requestedSet = requestedChannels.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var selectedIds = recipients.Select(r => r.Id).ToHashSet();
+        var recentlySent = deliveryFacts
+            .Where(d => selectedIds.Contains(d.RecipientId)
+                        && requestedSet.Contains(d.Channel.ToString())
                         && d.SentAtUtc != null
-                        && d.SentAtUtc > recentCutoff
-                        && recipients.Select(r => r.Id).Contains(d.RecipientId))
+                        && d.SentAtUtc > recentCutoff)
             .Select(d => d.RecipientId)
             .Distinct()
-            .ToListAsync(cancellationToken);
+            .ToList();
         if (recentlySent.Count > 0)
         {
             throw new DomainException(
@@ -878,31 +895,39 @@ public sealed class ConvocationService
             .OrderBy(r => r.DisplayName)
             .ToListAsync(cancellationToken);
 
+        var requested = ParseChannels(c.ChannelsJson).Select(channel => channel.ToString()).ToList();
         var deliveries = await _db.CommunicationDeliveries.AsNoTracking()
-            .Where(d => d.ConvocationId == convocationId && d.Channel == CommunicationChannel.Email)
+            .Where(d => d.ConvocationId == convocationId)
             .ToListAsync(cancellationToken);
-
         var byRecipient = deliveries.GroupBy(d => d.RecipientId).ToDictionary(g => g.Key, g => g.ToList());
-        var cooldown = DateTimeOffset.UtcNow.AddSeconds(-45);
 
         return recipients.Select(r =>
         {
             byRecipient.TryGetValue(r.Id, out var list);
-            list ??= [];
-            var last = list.OrderByDescending(d => d.SentAtUtc ?? d.CreatedAtUtc).FirstOrDefault();
-            var status = last?.Status.ToString() ?? "NotSent";
-            var lastSent = list.Where(d => d.SentAtUtc != null).Max(d => d.SentAtUtc);
-            var attempts = list.Count;
-            var canResend = r.IsValid && (lastSent is null || lastSent <= cooldown);
+            var facts = (list ?? []).Select(d => new RecipientChannelRollup.DeliveryFact(
+                d.Channel.ToString(),
+                d.Status.ToString(),
+                d.SentAtUtc,
+                d.CreatedAtUtc));
+            var rollup = RecipientChannelRollup.Evaluate(
+                requested,
+                facts,
+                r.IsValid,
+                DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(45));
             return new ConvocationRecipientDeliveryDto(
                 r.Id,
                 r.DisplayName,
                 r.Email,
                 null,
-                status,
-                lastSent,
-                attempts,
-                canResend);
+                rollup.Aggregate,
+                rollup.LastSentAtUtc,
+                rollup.AttemptCount,
+                rollup.CanResend,
+                rollup.PendingOnRequestedChannels,
+                rollup.Channels
+                    .Select(channel => new ChannelDeliveryStateDto(channel.Channel, channel.Status, channel.Requested))
+                    .ToList());
         }).ToList();
     }
 

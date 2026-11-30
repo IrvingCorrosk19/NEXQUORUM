@@ -451,14 +451,7 @@ async function play(recordingId) {
   }
 }
 
-function renderTimeline(items) {
-  const root = qs("#timeline");
-  if (!items?.length) {
-    root.innerHTML = `<p class="muted">Sin eventos de línea de tiempo.</p>`;
-    return;
-  }
-  root.innerHTML = items
-    .map((e) => {
+function timelineLine(e) {
       const when = e.occurredAtUtc ? formatDateTime(e.occurredAtUtc) : "Sin fecha";
       const offset =
         e.offsetSecondsFromRecordingStart != null
@@ -475,6 +468,28 @@ function renderTimeline(items) {
         ? `<details><summary>Detalle técnico</summary><p class="text-secondary mb-0">Desfase desde la grabación: ${escapeHtml(offset)}</p></details>`
         : "";
       return `<li><strong>${escapeHtml(when)}</strong> · ${escapeHtml(e.label || assemblyLabel(e.eventType))} ${seekBtn}${tech}</li>`;
+}
+
+function renderTimeline(items) {
+  const root = qs("#timeline");
+  if (!items?.length) {
+    root.innerHTML = `<p class="muted">Sin eventos de línea de tiempo.</p>`;
+    return;
+  }
+  const groups = [];
+  for (const event of items) {
+    const type = String(event.eventType || "");
+    const connection = type === "PARTICIPANT_CONNECTED" || type === "PARTICIPANT_DISCONNECTED";
+    const last = groups[groups.length - 1];
+    if (connection && last?.kind === "connect") last.items.push(event);
+    else groups.push({ kind: connection ? "connect" : "event", items: [event] });
+  }
+  root.innerHTML = groups
+    .map((group) => {
+      if (group.kind === "connect" && group.items.length > 1) {
+        return `<li><details><summary>Conexiones (${group.items.length})</summary><ul>${group.items.map(timelineLine).join("")}</ul></details></li>`;
+      }
+      return timelineLine(group.items[0]);
     })
     .join("");
 
@@ -488,12 +503,11 @@ function renderTimeline(items) {
         try {
           video.currentTime = Math.max(0, sec);
         } catch {
-          /* ignore */
+          /* the recording controls the position */
         }
-        video.removeEventListener("loadedmetadata", seek);
       };
       if (video.readyState >= 1) seek();
-      else video.addEventListener("loadedmetadata", seek);
+      else video.addEventListener("loadedmetadata", seek, { once: true });
     });
   });
 }

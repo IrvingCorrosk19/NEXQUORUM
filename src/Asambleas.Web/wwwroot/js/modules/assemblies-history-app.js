@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { me } from "./auth.js";
 import { escapeHtml, formatDateTime, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
-import { bootIaPage } from "./ia-page.js?v=polish9";
+import { bootIaPage } from "./ia-page.js?v=ops1";
 import { assemblyLabel } from "./assembly-labels.js";
 import { iconSvg, emptyIllustration } from "./tabler-icons.js?v=idn2";
 import { bindSheetViewport, createQueryGuard, lockPageScroll, rememberOpener, restoreOpener, trapFocus, wireSheetKeyboard } from "./query-guard.js?v=polish9b";
@@ -18,13 +18,24 @@ let historyUntrap = null;
 let historyUnbind = null;
 let historyListY = 0;
 
+let historyPhId = null;
+let phNames = new Map();
+
 function render(filter = "") {
   const q = filter.trim().toLowerCase();
   const items = all.filter((a) => {
+    if (historyPhId && String(a.propertyHorizontalId || "") !== String(historyPhId)) return false;
     if (!q) return true;
-    return `${a.title} ${a.status}`.toLowerCase().includes(q);
+    const phName = phNames.get(String(a.propertyHorizontalId || "")) || "";
+    return `${a.title} ${a.status} ${phName}`.toLowerCase().includes(q);
   });
   const root = qs("#history-list");
+  const scope = qs("#history-scope");
+  if (scope) {
+    scope.textContent = historyPhId
+      ? `Histórico de ${phNames.get(String(historyPhId)) || "este PH"}.`
+      : "Vista global: asambleas finalizadas de todos los PH autorizados.";
+  }
   if (!items.length) {
     root.innerHTML = emptyIllustration(
       "folder",
@@ -35,19 +46,21 @@ function render(filter = "") {
   }
   root.innerHTML = items
     .map((a) => {
-      const finished = a.status === "Completed" || a.status === "Cancelled";
+      const id = encodeURIComponent(a.id);
+      const phName = phNames.get(String(a.propertyHorizontalId || "")) || "PH";
       return `
       <article class="card history-card mb-2">
         <div class="card-body d-flex gap-3 align-items-start">
           <span class="history-item__icon" aria-hidden="true">${iconSvg("files", 22)}</span>
           <div class="flex-fill">
             <h2 class="mb-1" style="font-size:1.1rem;font-weight:700">${escapeHtml(a.title)}</h2>
-            <p class="text-secondary mb-2">${a.scheduledAtUtc ? escapeHtml(formatDateTime(a.scheduledAtUtc)) : "—"} · ${escapeHtml(assemblyLabel(a.status))}</p>
+            <p class="text-secondary mb-2">${historyPhId ? "" : `${escapeHtml(phName)} · `}${a.scheduledAtUtc ? escapeHtml(formatDateTime(a.scheduledAtUtc)) : "—"} · ${escapeHtml(assemblyLabel(a.status))}</p>
             <div class="btn-list">
               <button type="button" class="btn btn-ghost btn-sm" data-history-summary="${a.id}">Consultar</button>
-              <a class="btn btn-primary btn-sm" href="/expediente.html?assemblyId=${a.id}">Ver expediente</a>
-              ${finished ? "" : `<a class="btn btn-outline-secondary btn-sm" href="/dashboard.html?assemblyId=${a.id}">Abrir panel</a>`}
-              <a class="btn btn-outline-secondary btn-sm" href="/voting-studio.html?assemblyId=${a.id}">Votaciones</a>
+              <a class="btn btn-primary btn-sm" href="/expediente.html?assemblyId=${id}">Expediente</a>
+              <a class="btn btn-outline-secondary btn-sm" href="/minutes.html?assemblyId=${id}#sec-motions">Resultados</a>
+              <a class="btn btn-outline-secondary btn-sm" href="/minutes.html?assemblyId=${id}">Acta</a>
+              <a class="btn btn-outline-secondary btn-sm" href="/evidence.html?assemblyId=${id}">Evidencias</a>
             </div>
           </div>
         </div>
@@ -123,17 +136,35 @@ async function init() {
     return;
   }
 
-  await bootIaPage({
+  const booted = await bootIaPage({
     current: "history",
     level: "global",
+    inheritAssembly: false,
+    pageLabel: "Asambleas anteriores",
+    resolveContext: async () => ({
+      phId: new URLSearchParams(location.search).get("phId"),
+      assemblyId: null,
+      assemblyTitle: null,
+      assemblyStatus: null
+    }),
     breadcrumbs: [
       { label: "Propiedades", href: "/ph.html" },
       { label: "Asambleas anteriores" }
     ]
   });
+  if (!booted) return;
+  historyPhId = booted.phId || new URLSearchParams(location.search).get("phId") || null;
 
   try {
-    const list = await api("/api/assemblies");
+    const token = historyGuard.next();
+    const requestedPh = historyPhId;
+    const [list, properties] = await Promise.all([
+      api(requestedPh ? `/api/assemblies?propertyHorizontalId=${encodeURIComponent(requestedPh)}` : "/api/assemblies"),
+      api("/api/ph").catch(() => [])
+    ]);
+    if (!historyGuard.isCurrent(token)) return;
+    if (String(new URLSearchParams(location.search).get("phId") || "") !== String(requestedPh || "")) return;
+    phNames = new Map((Array.isArray(properties) ? properties : []).map((ph) => [String(ph.id), ph.name || "PH"]));
     all = (Array.isArray(list) ? list : list?.items || [])
       .filter((a) => a.status === "Completed" || a.status === "Cancelled")
       .slice()

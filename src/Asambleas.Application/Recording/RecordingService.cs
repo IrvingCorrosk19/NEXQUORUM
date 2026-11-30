@@ -1320,6 +1320,17 @@ public sealed class RecordingService
         AuditEventType.DecisionCreated => "Decisión registrada",
         AuditEventType.ResultCalculated => "Resultado calculado",
         AuditEventType.AgendaChanged => "Agenda actualizada",
+        AuditEventType.MotionCreated => "Votación creada",
+        AuditEventType.MotionUpdated => "Votación actualizada",
+        AuditEventType.MotionPublished => "Votación publicada",
+        AuditEventType.MotionArchived => "Votación archivada",
+        AuditEventType.VoteCast => "Voto emitido",
+        AuditEventType.VoteAccepted => "Voto aceptado",
+        AuditEventType.VotingCancelled => "Votación anulada",
+        AuditEventType.MinutesSealed => "Acta sellada",
+        AuditEventType.EvidencePackageGenerated => "Paquete de evidencias generado",
+        AuditEventType.ParticipantAccredited => "Participante acreditado",
+        AuditEventType.AssemblyJoin => "Ingreso a la asamblea",
         _ => "Evento registrado"
     };
 }

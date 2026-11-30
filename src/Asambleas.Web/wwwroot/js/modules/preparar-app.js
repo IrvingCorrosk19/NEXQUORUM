@@ -72,6 +72,100 @@ async function loadPhs() {
   const requested = params.get("phId");
   select.innerHTML = phs.map((ph) => `<option value="${ph.id}">${escapeHtml(ph.name)}</option>`).join("");
   if (requested && phs.some((ph) => ph.id === requested)) select.value = requested;
+  select.addEventListener("change", () => loadReuseSources());
+  qs("#f-title")?.addEventListener("input", (event) => {
+    event.target.dataset.touched = "1";
+  });
+  qs("#f-reuse")?.addEventListener("change", () => {
+    const chosen = qs("#f-reuse");
+    const title = qs("#f-title");
+    const label = chosen?.selectedOptions?.[0]?.textContent || "";
+    if (chosen?.value && title && !title.dataset.touched) title.value = `Copia de ${label}`;
+  });
+  await loadReuseSources();
+}
+
+let reuseAppliedKey = sessionStorage.getItem("asambleas-prep-reuse") || "";
+
+async function loadReuseSources() {
+  const select = qs("#f-reuse");
+  const phId = qs("#f-ph")?.value;
+  if (!select || !phId) return;
+  const current = select.value;
+  const list = await api(`/api/assemblies?propertyHorizontalId=${encodeURIComponent(phId)}`).catch(() => []);
+  const rows = (Array.isArray(list) ? list : []).filter((row) => String(row.id) !== String(assemblyId || ""));
+  select.innerHTML = `<option value="">No reutilizar</option>${rows
+    .map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title || "Asamblea")}</option>`)
+    .join("")}`;
+  if ([...select.options].some((option) => option.value === current)) select.value = current;
+}
+
+async function applyReuse(targetId) {
+  const sourceId = qs("#f-reuse")?.value;
+  if (!sourceId || !targetId) return true;
+  const marker = `${targetId}:${sourceId}`;
+  if (reuseAppliedKey === marker) return true;
+  const copyAgenda = !!qs("#f-reuse-agenda")?.checked;
+  const copyVotes = !!qs("#f-reuse-votes")?.checked;
+  if (!copyAgenda && !copyVotes) return true;
+  const status = qs("#reuse-status");
+  if (status) status.textContent = "Copiando la estructura seleccionada…";
+  try {
+    const existing = await api(`/api/assemblies/${targetId}/agenda`).catch(() => ({ items: [] }));
+    const existingItems = existing.items || existing || [];
+    if (existingItems.length) {
+      reuseAppliedKey = marker;
+      sessionStorage.setItem("asambleas-prep-reuse", marker);
+      if (status) status.textContent = "Esta asamblea ya tiene agenda. No se duplicó la copia.";
+      return true;
+    }
+    const sourceAgenda = await api(`/api/assemblies/${sourceId}/agenda`);
+    const items = sourceAgenda.items || sourceAgenda || [];
+    const map = new Map();
+    if (copyAgenda) {
+      for (const [index, item] of items.entries()) {
+        const created = await api(`/api/assemblies/${targetId}/agenda`, {
+          method: "POST",
+          body: { ordinal: index + 1, code: item.code || `P${index + 1}`, title: item.title || "Asunto" }
+        });
+        map.set(String(item.id), created.id || created.agendaItemId);
+      }
+    }
+    if (copyVotes && map.size) {
+      const motions = await api(`/api/assemblies/${sourceId}/motions`).catch(() => []);
+      const rows = Array.isArray(motions) ? motions : motions.items || [];
+      for (const motion of rows) {
+        const agendaItemId = map.get(String(motion.agendaItemId));
+        if (!agendaItemId) continue;
+        await api(`/api/assemblies/${targetId}/motions`, {
+          method: "POST",
+          body: {
+            agendaItemId,
+            code: `${motion.code || "V"}-R`,
+            title: motion.title || motion.questionText || "Votación",
+            body: motion.body || motion.questionText || motion.title,
+            questionText: motion.questionText || motion.body || motion.title,
+            designStatus: "Draft",
+            ballotKind: motion.ballotKind,
+            calculationMethod: motion.calculationMethod,
+            decisionRuleCode: motion.decisionRuleCode,
+            requiredThresholdPercent: motion.requiredThresholdPercent,
+            defaultResultVisibilityPolicy: motion.defaultResultVisibilityPolicy,
+            optionsJson: motion.optionsJson,
+            instructions: motion.instructions,
+            isSecret: !!motion.isSecret
+          }
+        });
+      }
+    }
+    reuseAppliedKey = marker;
+    sessionStorage.setItem("asambleas-prep-reuse", marker);
+    if (status) status.textContent = "Estructura copiada como borrador. Revisa fecha, hora y destinatarios antes de enviar.";
+    return true;
+  } catch (error) {
+    if (status) status.textContent = error.message || "No se pudo copiar la estructura. Los datos de esta asamblea se conservan.";
+    return false;
+  }
 }
 
 function selectedPh() {
@@ -158,9 +252,10 @@ async function saveAssembly() {
       await api(`/api/assemblies/${assemblyId}`, { method: "PUT", body: update });
     }
     await loadAssembly();
+    const copied = await applyReuse(assemblyId);
     dirty = false;
-    setStatus("Cambios guardados.");
-    return true;
+    setStatus(copied ? "Cambios guardados." : "La asamblea se guardó. La copia de estructura no se completó.");
+    return copied;
   } catch (error) {
     setStatus("No se pudo guardar. Reintentar.");
     fieldError("#err-title", error.message || "No se pudo guardar la asamblea.");
@@ -528,7 +623,8 @@ function paintResult() {
   qs("#preview-frame-wrap").innerHTML = "";
   qs("#result-actions").hidden = false;
   qs("#result-actions").innerHTML = `
-    <a class="btn btn-primary" href="/convocation.html?assemblyId=${assemblyId}#c=${convocation.id}">Ver estado de entregas</a>
+    <a class="btn btn-primary" href="/convocation.html?assemblyId=${assemblyId}#c=${convocation.id}&panel=deliveries">Ver estado de entregas</a>
+    <a class="btn btn-secondary" href="/convocation.html?assemblyId=${assemblyId}#c=${convocation.id}&panel=preview">Ver convocatoria</a>
     <a class="btn btn-secondary" href="/dashboard.html?assemblyId=${assemblyId}">Volver a la asamblea</a>`;
   paintSteps();
 }

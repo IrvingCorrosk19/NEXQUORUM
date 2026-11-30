@@ -42,6 +42,11 @@ public sealed class AssemblyService
     }
 
     public async Task<IReadOnlyList<AssemblySummaryDto>> ListForCurrentUserAsync(
+        CancellationToken cancellationToken = default) =>
+        await ListForCurrentUserAsync(null, cancellationToken);
+
+    public async Task<IReadOnlyList<AssemblySummaryDto>> ListForCurrentUserAsync(
+        Guid? propertyHorizontalId,
         CancellationToken cancellationToken = default)
     {
         TenantGuard.EnsureAuthenticated(_currentTenant);
@@ -54,9 +59,15 @@ public sealed class AssemblyService
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var assemblies = await _db.Assemblies
+        var query = _db.Assemblies
             .AsNoTracking()
-            .Where(a => participantAssemblyIds.Contains(a.Id))
+            .Where(a => participantAssemblyIds.Contains(a.Id));
+        if (propertyHorizontalId is Guid phId)
+        {
+            query = query.Where(a => a.PropertyHorizontalId == phId);
+        }
+
+        var assemblies = await query
             .OrderByDescending(a => a.ScheduledAtUtc)
             .ToListAsync(cancellationToken);
 

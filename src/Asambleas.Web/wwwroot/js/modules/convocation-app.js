@@ -95,7 +95,9 @@ function syncConvocationEntry(rows) {
       link.href = `/preparar.html?assemblyId=${id}`;
     } else {
       link.textContent = "Ver convocatoria";
-      link.href = `/preparar.html?assemblyId=${id}&step=4`;
+      link.href = sent
+        ? `/convocation.html?assemblyId=${id}#c=${sent.id}&panel=preview`
+        : `/preparar.html?assemblyId=${id}&step=4`;
     }
   }
   if (create) create.hidden = list.length === 0;
@@ -204,6 +206,25 @@ function draftHashId() {
   if (fromC) return fromC[1];
   if (/^[0-9a-f-]{36}$/i.test(h)) return h;
   return null;
+}
+
+function panelFromHash() {
+  const h = (location.hash || "").replace(/^#/, "");
+  const match = h.match(/(?:^|&)panel=(summary|recipients|preview|deliveries)/);
+  return match ? match[1] : null;
+}
+
+function channelStateLine(row) {
+  const channels = Array.isArray(row.channels) ? row.channels : [];
+  if (!channels.length) return deliveryStatusEs(row.deliveryStatus);
+  return channels
+    .map((channel) => `${channelLabel(channel.channel)}: ${deliveryStatusEs(channel.status)}`)
+    .join(" · ");
+}
+
+function isPendingRecipient(row) {
+  if (typeof row.pendingOnRequestedChannels === "boolean") return row.pendingOnRequestedChannels;
+  return row.deliveryStatus === "NotSent" || row.deliveryStatus === "Failed" || row.deliveryStatus === "Pending";
 }
 
 function rememberDraft(id, { push = true } = {}) {
@@ -766,6 +787,8 @@ async function openDetail(id, opener, { pushHash = true } = {}) {
   });
   qs("#conv-preview-open")?.addEventListener("click", () => openPreviewFallback());
   qs("#btn-edit-convocation")?.addEventListener("click", () => beginEdit(detail));
+  const initialPanel = panelFromHash();
+  if (initialPanel) qs(`#detail-body [data-conv-tab="${initialPanel}"]`)?.click();
 
   if (!alreadySent) wireRecipientPicker();
 
@@ -851,13 +874,14 @@ async function renderDeliveryPanel(convocationId) {
   const host = qs("#deliveries") || qs("#detail-body");
   try {
     const rows = await api(`/api/convocations/${convocationId}/recipient-deliveries`);
-    const pending = rows.filter((r) => r.deliveryStatus === "NotSent" || r.deliveryStatus === "Failed" || r.deliveryStatus === "Pending");
+    const pending = rows.filter((r) => isPendingRecipient(r));
     host.insertAdjacentHTML(
       "beforeend",
       `
       <div style="margin-top:1.25rem">
         <div class="conv-section__head">
           <h3 class="conv-section__title">Destinatarios y reenvío</h3>
+          <p class="text-secondary">Cada canal pedido se muestra aparte. Una entrega en el portal no es un correo entregado, y un canal que no se pidió no queda pendiente. Reenviar pendientes solo incluye canales pedidos sin entrega aceptada. El reenvío manual sigue disponible, con confirmación.</p>
           <div class="cta-row conv-section__actions">
             <button type="button" class="btn btn-secondary" id="btn-resend-selected">Reenviar seleccionados</button>
             <button type="button" class="btn btn-primary" id="btn-resend-pending"${pending.length ? "" : " disabled"}>Reenviar pendientes (${pending.length})</button>
@@ -868,13 +892,13 @@ async function renderDeliveryPanel(convocationId) {
             .map(
               (r) => `
             <li>
-              <input type="checkbox" class="rcpt-check form-check-input" value="${escapeHtml(r.recipientId)}" ${r.canResend ? "checked" : "disabled"} />
+              <input type="checkbox" class="rcpt-check form-check-input" value="${escapeHtml(r.recipientId)}" ${isPendingRecipient(r) ? "checked" : ""} ${r.canResend ? "" : "disabled"} />
               <span style="flex:1">
                 <strong>${escapeHtml(r.displayName)}</strong>
                 <span class="text-secondary"> · ${escapeHtml(r.email || "sin email")}</span>
-                <span class="text-secondary"> · intentos ${r.emailAttemptCount}</span>
+                <span class="text-secondary"> · envíos ${r.emailAttemptCount}</span>
               </span>
-              <span class="badge">${escapeHtml(deliveryStatusEs(r.deliveryStatus))}</span>
+              <span class="badge">${escapeHtml(channelStateLine(r))}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-resend-one="${escapeHtml(r.recipientId)}" ${r.canResend ? "" : "disabled"}>Reenviar</button>
               <button type="button" class="btn btn-ghost btn-sm" data-regen-one="${escapeHtml(r.recipientId)}" ${r.canResend ? "" : "disabled"} title="Invalida el enlace anterior">Regenerar enlace</button>
             </li>`
@@ -1027,16 +1051,21 @@ async function resendSelected(onlyPending) {
   });
 }
 
+let resendInFlight = false;
+
 async function doResend({ recipientIds, onlyFailedOrPending }) {
+  if (resendInFlight) return;
+  resendInFlight = true;
   try {
     const keyParts = (recipientIds || []).slice().sort().join("-") || "pending";
+    const bucket = Math.floor(Date.now() / 60000);
     const batch = await api(`/api/convocations/${selectedId}/resend`, {
       method: "POST",
       body: {
         confirmed: true,
         recipientIds: recipientIds || null,
         onlyFailedOrPending: Boolean(onlyFailedOrPending),
-        idempotencyKey: `resend-${selectedId}-${keyParts}`
+        idempotencyKey: `resend-${selectedId}-${keyParts}-${onlyFailedOrPending ? "pending" : "manual"}-${bucket}`
       }
     });
     if (batch.failedCount) {
@@ -1052,6 +1081,8 @@ async function doResend({ recipientIds, onlyFailedOrPending }) {
     await refreshList();
   } catch (e) {
     AppFeedback.fromError(e, "No pudimos completar el reenvío.");
+  } finally {
+    resendInFlight = false;
   }
 }
 

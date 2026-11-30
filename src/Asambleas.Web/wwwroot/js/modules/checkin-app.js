@@ -268,15 +268,20 @@ function renderSummary() {
   const quorumPeople = participants.filter((p) => isPresent(p) && coefficientPoints(p) > 0).length;
   const representations = presentOwners.reduce((s, p) => s + Number(p.representationCount || 0), 0);
   const coeff = presentOwners.reduce((s, p) => s + coefficientPoints(p), 0);
+  const observed = participants.filter((p) => observationLabel(p)).length;
   host.innerHTML = `
-    <div class="chip"><strong>${owners.length}</strong><span>Propietarios convocados</span></div>
+    <div class="chip"><strong>${coeff.toFixed(2)}%</strong><span>Quórum actual</span></div>
     <div class="chip"><strong>${presentOwners.length}</strong><span>Propietarios acreditados</span></div>
-    <div class="chip"><strong>${presentStaff.length}</strong><span>Personal de mesa presente</span></div>
-    <div class="chip"><strong>${quorumPeople}</strong><span>Personas que aportan al quórum</span></div>
-    <div class="chip" title="Unidades distintas de las titularidades de los propietarios convocados. Una unidad compartida cuenta una vez."><strong>${linkedUnits}</strong><span>Unidades de los convocados</span></div>
-    <div class="chip"><strong>${presentUnits}</strong><span>Unidades de propietarios acreditados</span></div>
-    <div class="chip"><strong>${representations}</strong><span>Representaciones en quórum</span></div>
-    <div class="chip"><strong>${coeff.toFixed(2)}%</strong><span>Coeficiente en el quórum</span></div>
+    <div class="chip"><strong>${observed}</strong><span>Incidencias</span></div>
+    <details>
+      <summary>Más indicadores</summary>
+      <div class="chip"><strong>${owners.length}</strong><span>Propietarios convocados</span></div>
+      <div class="chip"><strong>${presentStaff.length}</strong><span>Personal de mesa presente</span></div>
+      <div class="chip"><strong>${quorumPeople}</strong><span>Personas que aportan al quórum</span></div>
+      <div class="chip" title="Unidades distintas de las titularidades de los propietarios convocados. Una unidad compartida cuenta una vez."><strong>${linkedUnits}</strong><span>Unidades de los convocados</span></div>
+      <div class="chip"><strong>${presentUnits}</strong><span>Unidades de propietarios acreditados</span></div>
+      <div class="chip"><strong>${representations}</strong><span>Representaciones en quórum</span></div>
+    </details>
   `;
 }
 
