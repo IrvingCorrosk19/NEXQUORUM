@@ -577,12 +577,23 @@ export function createLiveVotingWorkspace({
     return dialog;
   }
 
+  function replaceDialogSubmit(form, handler) {
+    if (typeof form._dialogSubmit === "function") {
+      form.removeEventListener("submit", form._dialogSubmit);
+    }
+    form._dialogSubmit = handler || null;
+    if (handler) form.addEventListener("submit", handler);
+  }
+
   function openDialog(html, opener) {
     const dialog = ensureDialogHost();
     const form = dialog.querySelector("[data-lv-form]");
     if (!form) return null;
     voteReturnFocus = opener instanceof HTMLElement ? opener : document.activeElement;
     form.innerHTML = html;
+    delete form.dataset.motionId;
+    delete form.dataset.motionPresented;
+    replaceDialogSubmit(form, null);
     rememberForm(form);
     if (!form.dataset.dismissBound) {
       form.dataset.dismissBound = "1";
@@ -719,7 +730,7 @@ export function createLiveVotingWorkspace({
     });
 
     let submitting = false;
-    ui.form.addEventListener("submit", async (ev) => {
+    replaceDialogSubmit(ui.form, async (ev) => {
       ev.preventDefault();
       if (submitting) return;
       const submitter = ev.submitter;
@@ -931,7 +942,7 @@ export function createLiveVotingWorkspace({
       </footer>
     `;
     rememberForm(ui.form);
-    ui.form.addEventListener("submit", async (ev) => {
+    replaceDialogSubmit(ui.form, async (ev) => {
       ev.preventDefault();
       if (ev.submitter?.value === "cancel") {
         ui.dialog.close();
@@ -982,13 +993,13 @@ export function createLiveVotingWorkspace({
         </footer>
       `, opener);
       if (!ui) return;
-      ui.form.addEventListener("submit", async (ev) => {
+      replaceDialogSubmit(ui.form, async (ev) => {
         ev.preventDefault();
         const v = ev.submitter?.value;
         ui.dialog.close();
         if (v === "withdraw") await withdrawOpen();
         if (v === "void") await cancelOpen();
-      }, { once: true });
+      });
       await syncLockBanner(document.querySelector("#questionnaire-panel"));
       return;
     }
@@ -1029,7 +1040,7 @@ export function createLiveVotingWorkspace({
     ui.form.querySelector('[name="vis"]').value = motion.defaultResultVisibilityPolicy || "HiddenUntilClose";
     rememberForm(ui.form);
 
-    ui.form.addEventListener("submit", async (ev) => {
+    replaceDialogSubmit(ui.form, async (ev) => {
       ev.preventDefault();
       const action = ev.submitter?.value || "cancel";
       if (action === "cancel") {
@@ -1066,7 +1077,7 @@ export function createLiveVotingWorkspace({
       } finally {
         hideGlobalLoader();
       }
-    }, { once: true });
+    });
   }
 
   async function previewCurrent(opener) {
@@ -1134,7 +1145,7 @@ export function createLiveVotingWorkspace({
       </footer>
     `, opener);
     if (!ui) return;
-    ui.form.addEventListener("submit", async (ev) => {
+    replaceDialogSubmit(ui.form, async (ev) => {
       ev.preventDefault();
       if (ev.submitter?.value !== "confirm") {
         ui.dialog.close();
@@ -1161,7 +1172,7 @@ export function createLiveVotingWorkspace({
       } finally {
         hideGlobalLoader();
       }
-    }, { once: true });
+    });
   }
 
   async function createVersion(motionId) {
