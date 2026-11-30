@@ -9,8 +9,8 @@ import { renderQuorum } from "./quorum.js?v=vps10b";
 import { assemblyLabel } from "./assembly-labels.js";
 import { createAssemblyConnection, ensureSignalR } from "./signalr-client.js";
 import { ensureAssemblyIdOrRedirect } from "./assembly-context.js";
-import { bootIaPage } from "./ia-page.js?v=flow5";
-import { startHybridShell } from "./hybrid-router.js";
+import { bootIaPage } from "./ia-page.js?v=nav1";
+import { startHybridShell } from "./hybrid-router.js?v=nav1";
 import { resolveContextualGuide, renderContextualGuide } from "./contextual-guide.js";
 
 let assemblyId = assemblyIdFromUrl();

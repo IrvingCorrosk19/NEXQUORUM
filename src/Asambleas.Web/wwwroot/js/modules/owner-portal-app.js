@@ -5,10 +5,10 @@ import { applyAvatarElement, avatarCacheBust, avatarCanonicalUrl } from "./avata
 import { isOperator, isOwnerPortalUser } from "./roles.js?v=rbac2";
 import { escapeHtml, formatDateTime, qs } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
-import { mountIaShell } from "./ia-nav.js?v=flow5";
+import { mountIaShell } from "./ia-nav.js?v=nav1";
 import { readIaContext } from "./ia-context.js";
 import { utcIsoToPhLocalParts } from "./schedule-time.js";
-import { startHybridShell } from "./hybrid-router.js?v=own9";
+import { startHybridShell } from "./hybrid-router.js?v=nav1";
 import { iconSvg } from "./tabler-icons.js?v=own9";
 import {
   bindSheetViewport,

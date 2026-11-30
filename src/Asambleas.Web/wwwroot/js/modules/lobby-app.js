@@ -4,7 +4,7 @@ import { assemblyIdFromUrl, escapeHtml, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
 import { hydrateRoomState } from "./room-state.js";
 import { ensureAssemblyIdOrRedirect } from "./assembly-context.js";
-import { bootIaPage } from "./ia-page.js?v=polish16";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { isOperator } from "./roles.js";
 import { createAssemblyConnection, ensureSignalR } from "./signalr-client.js";
 import { attachJoinSummonListener } from "./join-summon.js";

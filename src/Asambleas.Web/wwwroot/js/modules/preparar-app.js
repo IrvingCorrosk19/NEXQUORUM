@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { logout, me } from "./auth.js";
-import { bootIaPage } from "./ia-page.js?v=polish9";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { fillTimeSelect, kindLabel, phLocalToUtcIso, utcIsoToPhLocalParts } from "./schedule-time.js";
 import { escapeHtml } from "./ui.js?v=agenda-return1";
 
@@ -80,8 +80,12 @@ async function loadPhs() {
     const chosen = qs("#f-reuse");
     const plan = qs("#reuse-plan");
     const title = qs("#f-title");
-    const label = chosen?.selectedOptions?.[0]?.textContent || "";
-    if (chosen?.value && title && !title.dataset.touched && !String(title.value || "").trim()) title.value = `Copia de ${label}`;
+    const option = chosen?.selectedOptions?.[0];
+    const label = option?.textContent || "";
+    const sourceTitle = option?.dataset?.sourceTitle || "";
+    if (chosen?.value && title && !title.dataset.touched && !String(title.value || "").trim()) {
+      title.value = `Copia de ${sourceTitle || "asamblea"}`;
+    }
     if (!plan) return;
     if (!chosen?.value) {
       plan.hidden = true;
@@ -113,7 +117,7 @@ async function loadReuseSources() {
   const list = await api(`/api/assemblies?propertyHorizontalId=${encodeURIComponent(phId)}`).catch(() => []);
   const rows = (Array.isArray(list) ? list : []).filter((row) => String(row.id) !== String(assemblyId || ""));
   select.innerHTML = `<option value="">No reutilizar</option>${rows
-    .map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title || "Asamblea")}</option>`)
+    .map((row) => `<option value="${escapeHtml(row.id)}" data-source-title="${escapeHtml(row.title || "Asamblea")}">${escapeHtml(reuseSourceLabel(row))}</option>`)
     .join("")}`;
   if ([...select.options].some((option) => option.value === current)) select.value = current;
   select.removeAttribute("aria-busy");
@@ -194,6 +198,24 @@ async function applyReuse(targetId) {
     if (status) status.textContent = error.message || "No se pudo copiar la estructura. Los datos de esta asamblea se conservan.";
     return false;
   }
+}
+
+function reuseSourceLabel(row) {
+  const title = row?.title || "Asamblea";
+  const date = row?.scheduledAtUtc ? new Date(row.scheduledAtUtc) : null;
+  const when = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString("es-PA", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })
+    : "sin fecha";
+  const status = {
+    Draft: "Borrador",
+    Scheduled: "Programada",
+    CheckIn: "Presencia abierta",
+    InProgress: "En curso",
+    Paused: "En pausa",
+    Completed: "Finalizada",
+    Cancelled: "Cancelada"
+  }[row?.status] || row?.status || "sin estado";
+  return `${title} · ${when} · ${status}`;
 }
 
 function selectedPh() {
@@ -324,12 +346,13 @@ function urlFor(nextStep) {
 }
 
 function paintSteps() {
+  const sent = sentStatus(convocation?.status);
   qs("#prep-steps").innerHTML = labels.map((label, index) => {
     const number = index + 1;
-    return `<li><button type="button" data-step="${number}" ${number === step ? 'aria-current="step"' : ""} ${!assemblyId && number > 1 ? "disabled" : ""}>${number}. ${label}</button></li>`;
+    const name = sent && number < 4 ? `${label} · consulta` : label;
+    return `<li><button type="button" data-step="${number}" ${number === step ? 'aria-current="step"' : ""} ${!assemblyId && number > 1 ? "disabled" : ""}>${number}. ${escapeHtml(name)}</button></li>`;
   }).join("");
   for (let index = 1; index <= 4; index += 1) qs(`#step-${index}`).hidden = index !== step;
-  const sent = sentStatus(convocation?.status);
   qs("#btn-back").hidden = step === 1;
   qs("#btn-exit").hidden = sent;
   const next = qs("#btn-next");
@@ -655,9 +678,16 @@ function channelOutcome(status) {
 }
 
 async function paintResult() {
-  qs("#review-heading").textContent = "Resultado del envío";
-  qs("#review-body").innerHTML = `<p role="status">Cargando el resultado de los canales solicitados…</p>`;
+  qs("#review-heading").textContent = "Contenido y entregas";
+  qs("#review-body").innerHTML = `<p role="status">Cargando el contenido y las entregas…</p>`;
   qs("#result-actions").hidden = true;
+  if (!agenda.length) await loadAgenda().catch(() => {});
+  let preview = null;
+  try {
+    preview = await api(`/api/convocations/${convocation.id}/email-preview`);
+  } catch {
+    preview = null;
+  }
   const requested = Array.isArray(convocation.channels) && convocation.channels.length ? convocation.channels : ["Portal"];
   const deliveries = await api(`/api/convocations/${convocation.id}/deliveries`).catch(() => []);
   const rows = Array.isArray(deliveries) ? deliveries : [];
@@ -678,11 +708,36 @@ async function paintResult() {
   const note = askedEmail
     ? "Aceptada significa que el envío fue recibido por el canal. Confirmada significa que llegó al destinatario."
     : "Esta convocatoria no solicitó correo. Solo se muestran los canales pedidos.";
+  const when = assembly?.scheduledAtUtc
+    ? new Date(assembly.scheduledAtUtc).toLocaleString("es-PA", { dateStyle: "full", timeStyle: "short" })
+    : "";
+  const subjects = agenda.length
+    ? agenda.map((item) => escapeHtml(item.title)).join(" · ")
+    : "Sin asuntos.";
   qs("#review-body").innerHTML = `
+    <h3>Contenido</h3>
+    <p><strong>${escapeHtml(convocation.title || assembly?.title || "Convocatoria")}</strong></p>
+    <p>Asunto: ${escapeHtml(convocation.subject || convocation.title || "—")}</p>
+    <p>${escapeHtml([when, modalityLabel(assembly?.modality), assembly?.locationText].filter(Boolean).join(" · "))}</p>
+    <p>${subjects}</p>
+    <p class="text-secondary">Notas internas: ${escapeHtml(convocation.bodyText || "Ninguna. No se envían al propietario.")}</p>
+    <h3>Entregas</h3>
     <p>Canales solicitados: ${requested.map((channel) => escapeHtml(channelLabel(channel))).join(", ")}.</p>
     ${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
-    <p class="text-secondary">${escapeHtml(note)}</p>`;
-  qs("#preview-frame-wrap").innerHTML = "";
+    <p class="text-secondary">${escapeHtml(note)}</p>
+    <p class="text-secondary">Los pasos anteriores quedan disponibles como consulta.</p>`;
+  const wrap = qs("#preview-frame-wrap");
+  wrap.replaceChildren();
+  if (preview?.html) {
+    const frame = document.createElement("iframe");
+    frame.title = "Contenido de la convocatoria";
+    frame.setAttribute("sandbox", "");
+    frame.style.cssText = "width:100%;min-height:420px;border:1px solid #e7eef6;background:#fff";
+    frame.srcdoc = preview.html;
+    wrap.append(frame);
+  } else {
+    wrap.textContent = "";
+  }
   qs("#result-actions").hidden = false;
   qs("#result-actions").innerHTML = `
     <a class="btn btn-primary" href="/convocation.html?assemblyId=${assemblyId}#c=${convocation.id}&panel=deliveries">Ver estado de entregas</a>

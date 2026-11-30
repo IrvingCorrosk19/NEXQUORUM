@@ -27,13 +27,13 @@ function canSoftPair(from, to) {
 }
 
 const MODULE_LOADERS = {
-  "dashboard.html": () => import("./dashboard-app.js?v=ops3"),
-  "ph.html": () => import("./ph-app.js?v=ops3"),
-  "calendar.html": () => import("./calendar-app.js?v=polish13"),
-  "agenda.html": () => import("./agenda-app.js?v=agenda-finish1"),
-  "checkin.html": () => import("./checkin-app.js?v=vps8"),
-  "voting-studio.html": () => import("./voting-studio-app.js?v=vps14"),
-  "owner.html": () => import("./owner-portal-app.js")
+  "dashboard.html": () => import("./dashboard-app.js?v=nav1"),
+  "ph.html": () => import("./ph-app.js?v=nav1"),
+  "calendar.html": () => import("./calendar-app.js?v=nav1"),
+  "agenda.html": () => import("./agenda-app.js?v=nav1"),
+  "checkin.html": () => import("./checkin-app.js?v=nav1"),
+  "voting-studio.html": () => import("./voting-studio-app.js?v=nav1"),
+  "owner.html": () => import("./owner-portal-app.js?v=nav1")
 };
 
 const PAGE_STYLES = {

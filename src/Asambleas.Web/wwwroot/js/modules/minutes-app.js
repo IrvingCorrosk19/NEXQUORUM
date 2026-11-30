@@ -4,7 +4,7 @@ import { initI18n, t } from "../i18n/i18n.js?v=labels-es1";
 import { assemblyIdFromUrl, confirmDialog, escapeHtml, formatDateTime, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
 import { getMinutes } from "./room-state.js";
-import { bootIaPage } from "./ia-page.js?v=flow5";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { assemblyLabel, documentaryLabel, motionFactLabel } from "./assembly-labels.js";
 
 const assemblyId = assemblyIdFromUrl();
@@ -308,7 +308,10 @@ async function init() {
     return;
   }
 
-  await bootIaPage({ current: "asm-minutes", pageLabel: "Acta" });
+  await bootIaPage({
+    current: location.hash === "#sec-motions" ? "asm-results" : "asm-minutes",
+    pageLabel: location.hash === "#sec-motions" ? "Resultados" : "Acta"
+  });
 
   const result = await getMinutes(assemblyId);
   if (!result.ok) {

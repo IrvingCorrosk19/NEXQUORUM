@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { me } from "./auth.js";
 import { escapeHtml, formatDateTime, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
-import { bootIaPage } from "./ia-page.js?v=ops1";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { assemblyLabel } from "./assembly-labels.js";
 import { iconSvg, emptyIllustration } from "./tabler-icons.js?v=idn2";
 import { bindSheetViewport, createQueryGuard, lockPageScroll, rememberOpener, restoreOpener, trapFocus, wireSheetKeyboard } from "./query-guard.js?v=polish9b";

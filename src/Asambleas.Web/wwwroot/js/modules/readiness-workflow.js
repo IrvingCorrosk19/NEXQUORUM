@@ -270,16 +270,18 @@ export function renderReadinessCompact(panel, readiness, ctx) {
 export function renderQuickLinks(host, user, assemblyId, assembly = null) {
   const canComms = hasPermission(user, "communications:view");
   const canVote = hasPermission(user, "motion:create") || hasPermission(user, "vote:open");
+  const canExp = hasPermission(user, "expediente:view");
   const q = `assemblyId=${encodeURIComponent(assemblyId)}`;
   const status = String(assembly?.status || "");
   const terminal = status === "Completed" || status === "Cancelled";
 
   const links = terminal
     ? [
+        { href: `/minutes.html?${q}#sec-motions`, label: "Resultados" },
         { href: `/minutes.html?${q}`, label: "Acta" },
-        canVote ? { href: `/voting-studio.html?${q}`, label: "Resultados" } : null,
-        { href: `/checkin.html?${q}`, label: "Participantes" },
-        { href: `/expediente.html?${q}`, label: "Expediente" }
+        canExp ? { href: `/expediente.html?${q}`, label: "Expediente" } : null,
+        canVote ? { href: `/voting-studio.html?${q}`, label: "Consultar votaciones" } : null,
+        { href: `/checkin.html?${q}`, label: "Participantes" }
       ]
     : [
         canComms ? { href: `/preparar.html?${q}`, label: "Convocatoria" } : null,

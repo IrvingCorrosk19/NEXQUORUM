@@ -4,7 +4,7 @@ import { assemblyIdFromUrl, confirmDialog, escapeHtml, formatDateTime, qs } from
 import { AppFeedback, showPageError } from "./app-feedback.js";
 import { runWithButton } from "./loading.js";
 import { ensureAssemblyIdOrRedirect } from "./assembly-context.js";
-import { bootIaPage } from "./ia-page.js?v=polish9";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { mountReadinessActionBar } from "./readiness-actions.js";
 import { isReadinessReturnContext } from "./return-context.js";
 import { assemblyLabel } from "./assembly-labels.js";

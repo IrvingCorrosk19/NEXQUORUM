@@ -126,19 +126,35 @@ export function buildAssemblyTabsHtml(ctx) {
   const canExp = hasPermission(ctx.user, "expediente:view");
   const isDone = ["Completed", "Cancelled"].includes(status);
 
-  // Convocatoria is a primary tab. Agenda stays before Sala.
-  const tabs = [
-    { id: "asm-overview", href: `/dashboard.html?${q}`, label: "Resumen" },
-    canComms ? { id: "asm-convocation", href: `/preparar.html?${q}`, label: "Convocatoria" } : null,
-    { id: "asm-checkin", href: `/checkin.html?${q}`, label: "Participantes" },
-    { id: "asm-agenda", href: `/agenda.html?${q}`, label: "Agenda" },
-    { id: "asm-room", href: `/lobby.html?${q}`, label: "Sala" },
-    canVote ? { id: "asm-voting", href: `/voting-studio.html?${q}`, label: "Votaciones" } : null,
-    canAudit ? { id: "asm-evidence", href: `/evidence.html?${q}`, label: "Evidencias" } : null,
-    { id: "asm-minutes", href: `/minutes.html?${q}`, label: "Acta", more: true },
-    !isDone ? { id: "asm-readiness", href: `/dashboard.html?${q}#readiness`, label: "Preparación", more: true } : null,
-    canExp ? { id: "asm-expediente", href: `/expediente.html?${q}`, label: "Expediente", more: true } : null
-  ];
+  const voteLabel = isDone ? "Consultar votaciones" : "Votaciones";
+  const preparation = { id: "asm-readiness", href: `/dashboard.html?${q}#readiness`, label: "Preparación", more: true };
+  // Convocatoria is a primary tab while the assembly is open. Agenda stays before Sala.
+  const tabs = isDone
+    ? [
+        { id: "asm-results", href: `/minutes.html?${q}#sec-motions`, label: "Resultados" },
+        { id: "asm-minutes", href: `/minutes.html?${q}`, label: "Acta" },
+        canExp ? { id: "asm-expediente", href: `/expediente.html?${q}`, label: "Expediente" } : null,
+        { id: "asm-overview", href: `/dashboard.html?${q}`, label: "Resumen", more: true },
+        canComms ? { id: "asm-convocation", href: `/preparar.html?${q}`, label: "Convocatoria", more: true } : null,
+        { id: "asm-checkin", href: `/checkin.html?${q}`, label: "Participantes", more: true },
+        { id: "asm-agenda", href: `/agenda.html?${q}`, label: "Agenda", more: true },
+        { id: "asm-room", href: `/lobby.html?${q}`, label: "Sala", more: true },
+        canVote ? { id: "asm-voting", href: `/voting-studio.html?${q}`, label: voteLabel, more: true } : null,
+        canAudit ? { id: "asm-evidence", href: `/evidence.html?${q}`, label: "Evidencias", more: true } : null,
+        preparation
+      ]
+    : [
+        { id: "asm-overview", href: `/dashboard.html?${q}`, label: "Resumen" },
+        canComms ? { id: "asm-convocation", href: `/preparar.html?${q}`, label: "Convocatoria" } : null,
+        { id: "asm-checkin", href: `/checkin.html?${q}`, label: "Participantes" },
+        { id: "asm-agenda", href: `/agenda.html?${q}`, label: "Agenda" },
+        { id: "asm-room", href: `/lobby.html?${q}`, label: "Sala" },
+        canVote ? { id: "asm-voting", href: `/voting-studio.html?${q}`, label: voteLabel } : null,
+        canAudit ? { id: "asm-evidence", href: `/evidence.html?${q}`, label: "Evidencias" } : null,
+        { id: "asm-minutes", href: `/minutes.html?${q}`, label: "Acta", more: true },
+        preparation,
+        canExp ? { id: "asm-expediente", href: `/expediente.html?${q}`, label: "Expediente", more: true } : null
+      ];
 
   const filtered = tabs.filter(Boolean).filter((t) => {
     // Owners never see the operator presence desk tab.

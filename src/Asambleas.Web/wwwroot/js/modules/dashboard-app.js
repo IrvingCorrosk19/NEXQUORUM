@@ -14,16 +14,16 @@ import { resolveDestination } from "./return-context.js";
 import { getDashboard, getReadiness } from "./room-state.js";
 import { ensureAssemblyIdInUrl } from "./assembly-context.js";
 import { api } from "./api.js";
-import { mountIaShell, buildAssemblyBreadcrumbs } from "./ia-nav.js?v=flow6";
+import { mountIaShell, buildAssemblyBreadcrumbs } from "./ia-nav.js?v=nav1";
 import { resolvePrimaryAction, statusLabelEs } from "./ia-actions.js?v=flow5";
 import {
   renderReadinessCompact,
   renderNextAction,
   renderQuickLinks
-} from "./readiness-workflow.js?v=flow5";
+} from "./readiness-workflow.js?v=nav1";
 import { writeIaContext } from "./ia-context.js";
 import { historicalOverviewUrl, isTerminalStatus, renderHistoricalBanner } from "./assembly-lifecycle.js";
-import { startHybridShell, softNavigate } from "./hybrid-router.js?v=gov2";
+import { startHybridShell, softNavigate } from "./hybrid-router.js?v=nav1";
 
 let assemblyId = assemblyIdFromUrl();
 let currentUser = null;
@@ -242,6 +242,33 @@ function formatClosedQuorum(assembly) {
   return `${pct(numbers[0])} Apertura · ${pct(numbers[1])} Máximo · ${pct(numbers[2])} Cierre`;
 }
 
+function foldPreparation(done) {
+  const section = qs("#readiness");
+  const panel = qs("#readiness-panel");
+  if (!section || !panel) return;
+  let details = section.querySelector(":scope > details");
+  if (done && !details) {
+    const heading = qs("#readiness-heading");
+    details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.id = "readiness-heading";
+    summary.className = heading?.className || "section-title";
+    summary.textContent = "Preparación";
+    if (heading) heading.replaceWith(details);
+    else section.prepend(details);
+    details.append(summary, panel);
+  } else if (!done && details) {
+    const heading = document.createElement("h2");
+    heading.id = "readiness-heading";
+    heading.className = "section-title";
+    heading.textContent = "Preparación";
+    details.replaceWith(heading);
+    heading.insertAdjacentElement("afterend", panel);
+    details = null;
+  }
+  if (details && location.hash === "#readiness") details.open = true;
+}
+
 function paintDashboard(user, assembly, readiness, operator, counts = null) {
   currentUser = user;
   currentAssembly = assembly;
@@ -319,7 +346,7 @@ function paintDashboard(user, assembly, readiness, operator, counts = null) {
   const quorumBox = `<div class="ia-stat ia-stat--quorum"><div class="ia-stat__value">${escapeHtml(quorumStat.value)}</div><div class="ia-stat__label">Quórum actual</div>${quorumStat.hint ? `<div class="ia-stat__hint">${escapeHtml(quorumStat.hint)}</div>` : ""}</div>`;
   const motionsStat = `<div class="ia-stat"><div class="ia-stat__value">${figure(motionsValue)}</div><div class="ia-stat__label">Votaciones</div></div>`;
   const aid = encodeURIComponent(assemblyId);
-  const doneLinks = `<div class="ia-stat"><div class="ia-stat__value"><a href="/minutes.html?assemblyId=${aid}#sec-motions">Resultados</a></div><div class="ia-stat__label">Consulta</div><div class="ia-stat__hint"><a href="/minutes.html?assemblyId=${aid}">Acta</a> · <a href="/expediente.html?assemblyId=${aid}">Expediente</a></div></div>`;
+  const doneLinks = `<nav class="ia-quick-links" aria-label="Consulta de la asamblea finalizada"><a href="/minutes.html?assemblyId=${aid}#sec-motions">Resultados</a><a href="/minutes.html?assemblyId=${aid}">Acta</a><a href="/expediente.html?assemblyId=${aid}">Expediente</a></nav>`;
   const closedQuorum = `<div class="ia-stat"><div class="ia-stat__value">${escapeHtml(formatClosedQuorum(assembly))}</div><div class="ia-stat__label">Instantánea de quórum al cierre</div></div>`;
   const prepPanel = qs("#readiness-panel");
   if (prepPanel) prepPanel.hidden = stage === "live" && location.hash !== "#readiness";
@@ -339,6 +366,11 @@ function paintDashboard(user, assembly, readiness, operator, counts = null) {
       ? "El quórum de esta pantalla es el actual. Cerrar una votación conserva la instantánea de ese momento, no este número."
       : "Antes del inicio, lo primero es lo que falta para convocar. Consultar el resumen no registra presencia ni abre la sala.";
   qs("#assembly-stat-strip").innerHTML = `${lead}${extra}<p class="ia-stat-help">${help} La mesa inscrita no aporta coeficiente. Solo los propietarios acreditados cuentan para el quórum.</p>`;
+  foldPreparation(stage === "done");
+  const linksTitle = qs("#secondary-links")?.closest("section")?.querySelector(".section-title");
+  if (linksTitle) {
+    linksTitle.textContent = stage === "done" ? "Resultados, acta y expediente" : "Agenda, participantes y votaciones";
+  }
 
   writeIaContext({ phId, phName, assemblyId, assemblyTitle: title, assemblyStatus: assembly.status || "" });
 

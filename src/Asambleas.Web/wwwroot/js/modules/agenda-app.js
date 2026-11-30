@@ -4,10 +4,10 @@ import { initI18n } from "../i18n/i18n.js?v=labels-es1";
 import { assemblyIdFromUrl, escapeHtml, qs, showToast } from "./ui.js";
 import { showPageError } from "./app-feedback.js";
 import { ensureAssemblyIdInUrl } from "./assembly-context.js";
-import { bootIaPage } from "./ia-page.js?v=flow5";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { mountReadinessActionBar } from "./readiness-actions.js?v=agenda-return1";
 import { isReadinessReturnContext } from "./return-context.js";
-import { startHybridShell } from "./hybrid-router.js";
+import { startHybridShell } from "./hybrid-router.js?v=nav1";
 
 let assemblyId = assemblyIdFromUrl();
 let dirty = false;

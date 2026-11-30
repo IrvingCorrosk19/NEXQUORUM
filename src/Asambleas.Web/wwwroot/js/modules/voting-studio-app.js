@@ -7,12 +7,12 @@ import { showGlobalLoader, hideGlobalLoader } from "./loading.js";
 import { mountReadinessActionBar } from "./readiness-actions.js";
 import { assemblyLabel } from "./assembly-labels.js";
 import { isReadinessReturnContext } from "./return-context.js";
-import { bootIaPage } from "./ia-page.js?v=flow5";
+import { bootIaPage } from "./ia-page.js?v=nav1";
 import { readIaContext } from "./ia-context.js";
-import { phHref } from "./ia-nav.js";
+import { phHref } from "./ia-nav.js?v=nav1";
 import { openMotionImportWizard } from "./motion-import.js";
 import { openAgendaPointDialog } from "./agenda-point-dialog.js?v=vps12";
-import { startHybridShell } from "./hybrid-router.js";
+import { startHybridShell } from "./hybrid-router.js?v=nav1";
 
 const showLoader = (msg) => showGlobalLoader(msg, { immediate: true });
 const hideLoader = () => hideGlobalLoader();
@@ -563,13 +563,16 @@ function updateVoteStatsAndFilters() {
   });
 }
 
+function recordedResultLink(m) {
+  if (motionBucket(m) !== "closed") return "";
+  return `<a class="btn btn-ghost btn-sm" href="/minutes.html?assemblyId=${encodeURIComponent(assemblyId)}#motion-${encodeURIComponent(m.id)}">Resultados</a>`;
+}
+
 function primaryActionForMotion(m) {
-  if (assemblyIsClosed()) {
-    return `<button type="button" class="btn btn-secondary btn-sm" data-edit-vote="${m.id}">Consultar</button>`;
-  }
   const bucket = motionBucket(m);
-  if (bucket === "closed") {
-    return `<a class="btn btn-primary btn-sm" href="/minutes.html?assemblyId=${encodeURIComponent(assemblyId)}#motion-${encodeURIComponent(m.id)}">Ver resultado</a>`;
+  const results = recordedResultLink(m);
+  if (assemblyIsClosed() || bucket === "closed") {
+    return `<button type="button" class="btn btn-secondary btn-sm" data-edit-vote="${m.id}">Consultar</button>${results}`;
   }
   if (bucket === "live") {
     return `<a class="btn btn-primary btn-sm" href="/lobby.html?assemblyId=${encodeURIComponent(assemblyId)}">Administrar</a>`;
@@ -870,6 +873,7 @@ function openVoteEditor(motion, template, agendaItemId, historyMode = "push") {
     ? {
         agendaItemId: motion.agendaItemId,
         code: motion.code,
+        status: motion.status || "",
         title: motion.title,
         body: motion.body,
         questionText: motion.questionText || motion.title,
@@ -894,17 +898,20 @@ function openVoteEditor(motion, template, agendaItemId, historyMode = "push") {
         editBlockReason: motionEditBlockReason(motion),
         acceptedBallots: Number(motion.acceptedBallots || motion.AcceptedBallots || 0)
       }
-    : { ...defaultVoteDraft(template, agendaItemId), editMode: "Full", editBlockReason: "", acceptedBallots: 0 };
+    : { ...defaultVoteDraft(template, agendaItemId), status: "", editMode: "Full", editBlockReason: "", acceptedBallots: 0 };
 
   enterEditorMode({ historyMode });
   const titleEl = qs("#editor-title");
   const ledeEl = qs("#editor-lede");
+  const closedConsult = motion && motionBucket(motion) === "closed";
   if (motion) {
     const readableStatus = motionStatusLabel(motion);
     if (titleEl) {
-      titleEl.textContent = editMode === "Full"
-        ? "Editar votación"
-        : readableStatus;
+      titleEl.textContent = closedConsult
+        ? "Consulta de votación"
+        : editMode === "Full"
+          ? "Editar votación"
+          : readableStatus;
     }
     if (ledeEl) {
       const code = state.draft.code || "—";
@@ -954,11 +961,52 @@ function openSurveyEditor(survey, template) {
   syncStudioUrl();
 }
 
+function closedDecisionText(status) {
+  if (status === "Approved") return "Aprobada";
+  if (status === "Rejected") return "Rechazada";
+  if (status === "NoValidDecision") return "Sin decisión válida";
+  if (status === "Cancelled") return "Anulada";
+  return assemblyLabel(status);
+}
+
+function presentClosedConsultation(draft) {
+  const canvas = qs("#editor-canvas");
+  const config = qs("#editor-config");
+  if (!canvas || canvas.querySelector(".studio-closed-result")) return;
+  const accepted = Number(draft.acceptedBallots || 0);
+  const question = draft.questionText || draft.body || draft.title || "Sin pregunta registrada";
+  const votes = accepted === 1 ? "1 voto aceptado registrado" : `${accepted} votos aceptados registrados`;
+  const summary = document.createElement("section");
+  summary.className = "studio-closed-result";
+  summary.setAttribute("aria-label", "Resultado registrado");
+  summary.innerHTML = `
+    <p class="studio-section-title">Pregunta</p>
+    <p>${escapeHtml(question)}</p>
+    <p class="studio-section-title">Decisión</p>
+    <p>${escapeHtml(closedDecisionText(draft.status))}</p>
+    <p class="studio-section-title">Resultado registrado</p>
+    <p>${escapeHtml(votes)}.</p>`;
+  const details = document.createElement("details");
+  details.className = "studio-technical";
+  const label = document.createElement("summary");
+  label.textContent = "Configuración";
+  const holder = document.createElement("div");
+  while (canvas.firstChild) holder.append(canvas.firstChild);
+  if (config) {
+    while (config.firstChild) holder.append(config.firstChild);
+    config.hidden = true;
+  }
+  details.append(label, holder);
+  canvas.append(summary, details);
+}
+
 function renderVoteEditor() {
   const d = state.draft;
-  const locked = (d.editMode || "Full") !== "Full";
-  const lockReason =
-    d.editBlockReason ||
+  const closedConsult = motionBucket({ status: d.status }) === "closed";
+  const locked = closedConsult || (d.editMode || "Full") !== "Full";
+  const lockReason = closedConsult
+    ? "Esta votación está cerrada. La configuración se consulta en solo lectura y no modifica el resultado registrado."
+    : d.editBlockReason ||
     (d.editMode === "WithdrawRequired"
       ? "La votación está abierta. Retire la apertura (sin votos) antes de editar campos críticos."
       : d.editMode === "CancelRequired"
@@ -1108,6 +1156,8 @@ function renderVoteEditor() {
   if (qs("#v-calc")) qs("#v-calc").value = d.calculationMethod;
   if (qs("#v-rule")) qs("#v-rule").value = d.decisionRuleCode;
   if (qs("#v-vis")) qs("#v-vis").value = d.defaultResultVisibilityPolicy;
+  if (configHost) configHost.hidden = false;
+  if (motionBucket({ status: d.status }) === "closed") presentClosedConsultation(d);
 
   if (locked) {
     updateBallotLive();
@@ -1523,6 +1573,12 @@ async function refresh() {
     if (el) el.hidden = closed;
   }
   qs("#assembly-label").textContent = `${repairMojibake(assembly?.title || "Asamblea")}${assembly?.status ? ` · ${statusLabelEs(assembly.status)}` : ""}`;
+  const closedList = assemblyIsClosed();
+  const pageTitle = qs(".studio-page-title");
+  if (pageTitle) pageTitle.textContent = closedList ? "Consultar votaciones" : "Votaciones";
+  const votesTab = qs('.studio-tab[data-tab="votes"]');
+  if (votesTab) votesTab.textContent = closedList ? "Consultar votaciones" : "Votaciones";
+  document.title = closedList ? "ASAMBLEAS — Consultar votaciones" : "ASAMBLEAS — Votaciones";
   renderLists();
 }
 
