@@ -27,8 +27,8 @@ function canSoftPair(from, to) {
 }
 
 const MODULE_LOADERS = {
-  "dashboard.html": () => import("./dashboard-app.js?v=vps8"),
-  "ph.html": () => import("./ph-app.js?v=vps8"),
+  "dashboard.html": () => import("./dashboard-app.js?v=ops3"),
+  "ph.html": () => import("./ph-app.js?v=ops3"),
   "calendar.html": () => import("./calendar-app.js?v=polish13"),
   "agenda.html": () => import("./agenda-app.js?v=agenda-finish1"),
   "checkin.html": () => import("./checkin-app.js?v=vps8"),

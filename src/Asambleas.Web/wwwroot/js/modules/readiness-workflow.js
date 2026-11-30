@@ -3,7 +3,7 @@
  */
 import { escapeHtml } from "./ui.js";
 import { resolveDestination } from "./return-context.js";
-import { resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow4";
+import { resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow5";
 import { hasPermission } from "./auth.js";
 import { isOperator } from "./roles.js";
 import { isTerminalStatus } from "./assembly-lifecycle.js";

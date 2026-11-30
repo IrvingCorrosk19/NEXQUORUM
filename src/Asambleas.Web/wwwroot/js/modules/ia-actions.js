@@ -84,7 +84,7 @@ export function resolvePrimaryAction(assembly, { assemblyId } = {}) {
         key: "results",
         label: "Ver expediente",
         description: "Consulta el acta, resultados y evidencias en modo histórico.",
-        href: `/dashboard.html?assemblyId=${encodeURIComponent(id)}&mode=historical`,
+        href: `/expediente.html?assemblyId=${encodeURIComponent(id)}`,
         needsPost: null
       };
     case "Cancelled":

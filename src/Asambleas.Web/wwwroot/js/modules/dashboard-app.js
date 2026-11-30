@@ -15,15 +15,15 @@ import { getDashboard, getReadiness } from "./room-state.js";
 import { ensureAssemblyIdInUrl } from "./assembly-context.js";
 import { api } from "./api.js";
 import { mountIaShell, buildAssemblyBreadcrumbs } from "./ia-nav.js?v=flow6";
-import { resolvePrimaryAction, statusLabelEs } from "./ia-actions.js?v=flow4";
+import { resolvePrimaryAction, statusLabelEs } from "./ia-actions.js?v=flow5";
 import {
   renderReadinessCompact,
   renderNextAction,
   renderQuickLinks
-} from "./readiness-workflow.js?v=flow4";
+} from "./readiness-workflow.js?v=flow5";
 import { writeIaContext } from "./ia-context.js";
 import { historicalOverviewUrl, isTerminalStatus, renderHistoricalBanner } from "./assembly-lifecycle.js";
-import { startHybridShell, softNavigate } from "./hybrid-router.js?v=gov1";
+import { startHybridShell, softNavigate } from "./hybrid-router.js?v=gov2";
 
 let assemblyId = assemblyIdFromUrl();
 let currentUser = null;
