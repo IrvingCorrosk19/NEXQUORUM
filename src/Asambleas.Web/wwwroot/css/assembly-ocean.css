@@ -1124,21 +1124,36 @@
     display: none !important;
   }
 
+  .room.room--meeting-ux.room--ocean > .room-body.chat-scroll-lock {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+  }
+
   .room.room--meeting-ux.room--ocean .call-and-chat > #panel-chat.is-open {
     display: flex !important;
     position: fixed;
     z-index: 35;
-    left: max(0.45rem, env(safe-area-inset-left, 0px));
-    right: max(0.45rem, env(safe-area-inset-right, 0px));
+    left: 0;
+    right: 0;
+    top: 4.5rem;
     bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
-    height: min(52dvh, 26rem);
-    max-height: calc(100dvh - 9rem);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    height: auto;
+    max-height: none;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  .room.room--meeting-ux.room--ocean #panel-chat .chat-messages {
+    overscroll-behavior: contain;
+    min-height: 0 !important;
   }
 
   .room.room--meeting-ux.room--ocean #panel-chat .chat-form {
-    flex-wrap: nowrap;
+    flex-wrap: nowrap !important;
     align-items: center;
+    position: static !important;
   }
 
   .room.room--meeting-ux.room--ocean #panel-chat .chat-form .input,

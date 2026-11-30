@@ -3393,13 +3393,18 @@ function setChatOpen(open) {
   const visible = phone ? Boolean(open) : true;
   panel.classList.toggle("is-open", visible);
   panel.setAttribute("aria-hidden", visible ? "false" : "true");
+  document.querySelector(".room-body")?.classList.toggle("chat-scroll-lock", phone && visible);
   if (btn) {
     btn.setAttribute("aria-expanded", String(phone && visible));
     btn.setAttribute("aria-pressed", String(phone && visible));
     btn.classList.toggle("is-active", phone && visible);
   }
-  if (!phone || !visible) panel.style.bottom = "";
-  else pinChatComposer();
+  if (!phone || !visible) {
+    panel.style.top = "";
+    panel.style.bottom = "";
+  } else {
+    pinChatComposer();
+  }
   if (phone && visible) {
     chatUnread = 0;
     updateChatUnreadBadge();
@@ -3411,8 +3416,13 @@ function pinChatComposer() {
   const panel = qs("#panel-chat");
   if (!panel?.classList.contains("is-open") || !chatIsPhoneLayout()) return;
   const viewport = window.visualViewport;
+  const header = document.querySelector(".room-header");
+  const bar = document.querySelector("#meeting-control-bar");
   const keyboard = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
-  panel.style.bottom = `calc(4.75rem + env(safe-area-inset-bottom, 0px) + ${Math.round(keyboard)}px)`;
+  const top = Math.max(viewport?.offsetTop || 0, header?.getBoundingClientRect().bottom || 0);
+  const barHeight = bar?.getBoundingClientRect().height || 76;
+  panel.style.top = `${Math.round(top)}px`;
+  panel.style.bottom = `${Math.round(barHeight + keyboard)}px`;
 }
 
 function wireChatDock() {
@@ -3431,6 +3441,7 @@ function wireChatDock() {
   phoneQuery.addEventListener?.("change", () => setChatOpen(false));
   window.visualViewport?.addEventListener("resize", pinChatComposer);
   window.visualViewport?.addEventListener("scroll", pinChatComposer);
+  window.addEventListener("resize", pinChatComposer);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && chatIsPhoneLayout()) setChatOpen(false);
   });
