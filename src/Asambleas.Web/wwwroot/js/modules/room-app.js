@@ -4,7 +4,7 @@ import { createAssemblyConnection, ensureSignalR } from "./signalr-client.js";
 import { historicalOverviewUrl, isTerminalStatus } from "./assembly-lifecycle.js";
 import { contributingPeople, renderQuorum, renderQuorumCard } from "./quorum.js?v=vps10b";
 import { castVote, closeVoting, getMyVoteStatus, openVoting, mapOpenVotingError, renderVotePanel, tallyFromCastReceipt, voteResultPhrase } from "./voting.js?v=vps16";
-import { createLiveVotingWorkspace } from "./live-voting-workspace.js?v=vps10";
+import { createLiveVotingWorkspace } from "./live-voting-workspace.js?v=vote1";
 import { createMobileVotingController } from "./mobile-voting-sheet.js?v=vps16";
 import {
   resolveContextualGuide,
@@ -2406,11 +2406,14 @@ async function presentMotionFlow() {
   try {
     const motions = await fetchAssemblyMotions({ force: true });
     const list = Array.isArray(motions) ? motions : motions?.items || [];
-    const draft =
-      list.find((m) => m.status === "Draft") ||
-      list.find((m) => m.status === "Presented");
+    const usable = list.filter((m) => (m.status === "Draft" || m.status === "Presented") && motionDisplayText(m).trim().length >= 8);
+    const short = list.find((m) => m.status === "Draft") || list.find((m) => m.status === "Presented");
+    const draft = usable[0] || null;
     if (!draft) {
-      showError(t("assembly.noMotionAvailable") || "No hay mociones disponibles.");
+      const saved = motionDisplayText(short).trim();
+      showError(saved
+        ? "Escribe una pregunta válida antes de publicar."
+        : (t("assembly.noMotionAvailable") || "No hay mociones disponibles."));
       return;
     }
     const text = motionDisplayText(draft);
@@ -2424,6 +2427,18 @@ async function presentMotionFlow() {
       confirmLabel: t("confirm")
     });
     if (!ok) return;
+    const written = text.trim();
+    const stored = String(draft.questionText || "").trim();
+    if (stored !== written) {
+      await api(`/api/assemblies/${assemblyId}/motions/${draft.id}`, {
+        method: "PUT",
+        body: {
+          title: written.slice(0, 120),
+          body: written,
+          questionText: written
+        }
+      });
+    }
     state.motion = await api(`/api/assemblies/${assemblyId}/motions/present`, {
       method: "POST",
       body: { motionId: draft.id }

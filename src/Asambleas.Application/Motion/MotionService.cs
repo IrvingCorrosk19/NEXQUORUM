@@ -797,6 +797,25 @@ public sealed class MotionService
         TenantGuard.EnsureTenantMatch(_currentTenant, item.TenantId);
     }
 
+    private static void AdoptWrittenQuestion(MotionEntity motion)
+    {
+        var current = motion.QuestionText?.Trim() ?? "";
+        if (current.Length >= 8)
+        {
+            return;
+        }
+
+        var body = motion.Body?.Trim() ?? "";
+        var title = motion.Title?.Trim() ?? "";
+        var written = body.Length >= title.Length ? body : title;
+        if (written.Length < 8)
+        {
+            return;
+        }
+
+        motion.QuestionText = written.Length <= 2000 ? written : written[..2000];
+    }
+
     private static void ValidateForPublish(MotionEntity motion)
     {
         if (string.IsNullOrWhiteSpace(motion.Title) || string.IsNullOrWhiteSpace(motion.Code))
@@ -804,6 +823,7 @@ public sealed class MotionService
             throw new DomainException("Title and code are required to publish.");
         }
 
+        AdoptWrittenQuestion(motion);
         if (string.IsNullOrWhiteSpace(motion.QuestionText) || motion.QuestionText.Trim().Length < 8)
         {
             throw new DomainException("Escribe una pregunta válida antes de publicar.");

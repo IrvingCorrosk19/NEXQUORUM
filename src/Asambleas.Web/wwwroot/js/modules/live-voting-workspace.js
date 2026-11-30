@@ -329,6 +329,18 @@ export function createLiveVotingWorkspace({
     onMotionChanged?.();
   }
 
+  function showPartialStatus(form, text) {
+    if (!form) return;
+    let status = form.querySelector("[data-partial-status]");
+    if (!status) {
+      status = document.createElement("p");
+      status.dataset.partialStatus = "1";
+      status.setAttribute("role", "alert");
+      form.querySelector(".lv-body")?.append(status);
+    }
+    status.textContent = text;
+  }
+
   function mapMotionActionError(err) {
     const mapped = mapOpenVotingError(err);
     if (mapped && mapped !== (err?.message || "")) return mapped;
@@ -365,12 +377,29 @@ export function createLiveVotingWorkspace({
     showGlobalLoader("Presentando pregunta…", { immediate: true });
     try {
       invalidateCachedGet(`/api/assemblies/${getAssemblyId()}/`);
-      const motions = getMotions() || [];
-      const motion = motions.find((m) => m.id === motionId);
+      let motion = (getMotions() || []).find((m) => m.id === motionId);
+      if (!motion) {
+        const rows = await api(`/api/assemblies/${getAssemblyId()}/motions`);
+        motion = (Array.isArray(rows) ? rows : []).find((m) => (m.id || m.Id) === motionId);
+      }
+      const written = [motion?.questionText, motion?.body, motion?.title]
+        .map((value) => String(value || "").trim())
+        .sort((a, b) => b.length - a.length)[0] || "";
+      if (written.length < 8) {
+        throw new Error("Escribe una pregunta válida antes de publicar.");
+      }
+      if (String(motion?.questionText || "").trim() !== written) {
+        await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}`, {
+          method: "PUT",
+          body: {
+            title: written.slice(0, 120),
+            body: written,
+            questionText: written
+          }
+        });
+      }
       if (motion?.designStatus && motion.designStatus !== "Ready" && motion.designStatus !== "Published") {
-        await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}/publish`, { method: "POST" }).catch(
-          () => null
-        );
+        await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}/publish`, { method: "POST" });
       }
       await api(`/api/assemblies/${getAssemblyId()}/motions/present`, {
         method: "POST",
@@ -723,8 +752,23 @@ export function createLiveVotingWorkspace({
         invalidateCachedGet(`/api/assemblies/${getAssemblyId()}/`);
         if (!motionId) {
           const created = await api(`/api/assemblies/${getAssemblyId()}/motions`, { method: "POST", body });
-          motionId = created.id;
+          motionId = created?.id || created?.Id || "";
+          if (!motionId) throw new Error("La pregunta se guardó sin identificador. No se creó otra.");
           ui.form.dataset.motionId = motionId;
+        } else {
+          await api(`/api/assemblies/${getAssemblyId()}/motions/${motionId}`, {
+            method: "PUT",
+            body: {
+              title: body.title,
+              body: body.body,
+              questionText: body.questionText,
+              calculationMethod: body.calculationMethod,
+              decisionRuleCode: body.decisionRuleCode,
+              requiredThresholdPercent: body.requiredThresholdPercent,
+              defaultResultVisibilityPolicy: body.defaultResultVisibilityPolicy,
+              optionsJson: body.optionsJson
+            }
+          });
         }
 
         if (action === "save") {
@@ -732,6 +776,11 @@ export function createLiveVotingWorkspace({
           showToast("Borrador guardado. Presente la pregunta y luego abra la votación.", "success");
           await refreshRoom?.();
           onMotionChanged?.();
+          return;
+        }
+
+        if (question.length < 8) {
+          showPartialStatus(ui.form, "Escribe una pregunta válida antes de publicar.");
           return;
         }
 
@@ -783,16 +832,12 @@ export function createLiveVotingWorkspace({
         const reason = mapMotionActionError(err);
         const presented = ui.form.dataset.motionPresented === "1";
         const saved = Boolean(ui.form.dataset.motionId);
-        const status = ui.form.querySelector("[data-partial-status]") || document.createElement("p");
-        status.dataset.partialStatus = "1";
-        status.setAttribute("role", "alert");
-        status.textContent = presented
+        const text = presented
           ? `Pregunta guardada y presentada; no se pudo abrir. ${reason}`
           : saved
             ? `Pregunta guardada; no se pudo presentar. ${reason}`
             : reason;
-        ui.form.querySelector(".lv-body")?.append(status);
-        showToast(status.textContent, "error");
+        showPartialStatus(ui.form, text);
         await refreshRoom?.();
       } finally {
         submitting = false;
