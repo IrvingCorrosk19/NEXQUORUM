@@ -38,8 +38,8 @@ const MODULE_LOADERS = {
 
 const PAGE_STYLES = {
   "dashboard.html": ["/css/ia.css?v=open-desk1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
-  "ph.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/ph.css?v=units-hub4", "/css/ph-roster-import.css?v=pri1", "/css/ph-tabler.css?v=polish12"],
-  "calendar.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/calendar.css?v=pres1", "/css/ph-tabler.css?v=polish12"],
+  "ph.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/ph.css?v=units-hub4", "/css/ph-roster-import.css?v=pri1", "/css/ph-tabler.css?v=adminmenu1"],
+  "calendar.html": ["/lib/tabler/1.7.5/css/tabler.min.css", "/css/loading.css?v=ia2", "/css/feedback.css?v=fb2", "/css/calendar.css?v=pres1", "/css/ph-tabler.css?v=adminmenu1"],
   "agenda.html": ["/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
   "checkin.html": ["/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],
   "voting-studio.html": ["/css/voting-studio.css?v=vs1", "/css/ia.css?v=hist1", "/css/ux-remediation.css?v=ux1", "/css/ux-ia-reeng.css?v=ia2", "/css/gov-ops.css?v=gov3"],

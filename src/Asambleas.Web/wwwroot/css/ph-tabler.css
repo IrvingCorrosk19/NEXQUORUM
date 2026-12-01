@@ -680,6 +680,35 @@
   background: #fff;
 }
 
+.layout-tabler .ph-cover:has(#ph-admin-menu.show) {
+  overflow: visible;
+  z-index: 40;
+}
+
+.layout-tabler #ph-admin-menu.dropdown-menu {
+  z-index: 41;
+  min-width: 16rem;
+  background: #fff;
+  color: #102b3f;
+  border: 1px solid rgba(16, 43, 63, 0.12);
+  box-shadow: 0 12px 28px rgba(16, 43, 63, 0.16);
+}
+
+.layout-tabler #ph-admin-menu .dropdown-item {
+  color: #102b3f;
+  white-space: normal;
+}
+
+.layout-tabler #ph-admin-menu .dropdown-item:hover,
+.layout-tabler #ph-admin-menu .dropdown-item:focus-visible {
+  background: rgba(0, 124, 120, 0.1);
+  color: #102b3f;
+}
+
+.layout-tabler #ph-admin-menu .dropdown-item.text-danger {
+  color: #b91c1c;
+}
+
 .layout-tabler #view-detail .page-header:not(.ph-cover) {
   margin: 0;
   padding: 0 0 0.85rem;
