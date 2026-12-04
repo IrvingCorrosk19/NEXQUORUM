@@ -232,6 +232,63 @@ export function confirmDialog(options) {
   });
 }
 
+/**
+ * Confirmation that also collects a required reason.
+ * @returns {Promise<{ confirmed: boolean, reason: string }>}
+ */
+export function confirmWithReason({
+  title,
+  body = "",
+  confirmLabel = "Confirmar",
+  cancelLabel = "Volver",
+  reasonLabel = "Motivo",
+  minLength = 3
+} = {}) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "dialog";
+    dialog.setAttribute("aria-labelledby", "dialog-title");
+    dialog.innerHTML = `
+      <h2 id="dialog-title">${escapeHtml(title)}</h2>
+      ${body ? `<p class="dialog-body">${escapeHtml(body)}</p>` : ""}
+      <label class="dialog-typeconfirm">${escapeHtml(reasonLabel)}
+        <textarea data-reason rows="3" required minlength="${minLength}"></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelLabel)}</button>
+        <button type="button" class="btn btn-danger" data-action="confirm" disabled>${escapeHtml(confirmLabel)}</button>
+      </div>
+    `;
+    const reasonInput = dialog.querySelector("[data-reason]");
+    const confirmBtn = dialog.querySelector("[data-action='confirm']");
+    reasonInput.addEventListener("input", () => {
+      confirmBtn.disabled = reasonInput.value.trim().length < minLength;
+    });
+    const opener = document.activeElement;
+    const finish = (confirmed) => {
+      const reason = reasonInput.value.trim();
+      dialog.close();
+      dialog.remove();
+      if (opener && typeof opener.focus === "function") {
+        try { opener.focus(); } catch { /* ignore */ }
+      }
+      resolve({ confirmed, reason: confirmed ? reason : "" });
+    };
+    dialog.querySelector("[data-action='cancel']").addEventListener("click", () => finish(false));
+    confirmBtn.addEventListener("click", () => {
+      if (reasonInput.value.trim().length < minLength) return;
+      finish(true);
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish(false);
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    reasonInput.focus();
+  });
+}
+
 export function ensureConnectionOverlay() {
   let overlay = document.querySelector("#connection-lost-overlay");
   if (overlay) {

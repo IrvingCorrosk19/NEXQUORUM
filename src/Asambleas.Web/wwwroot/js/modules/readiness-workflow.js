@@ -156,9 +156,11 @@ export function renderNextAction(host, readiness, assembly, ctx, onRun) {
                <a class="btn btn-secondary" href="${prep.href}">${escapeHtml(prep.label)}</a>`
             : `<a class="btn btn-primary" href="${prep.href}">${escapeHtml(prep.label)}</a>
                <button type="button" class="btn btn-secondary" data-open-desk>Abrir mesa</button>`}
+          ${ctx.canCancel ? `<button type="button" class="btn btn-danger" data-cancel-assembly>Cancelar asamblea</button>` : ""}
         </div>
       </div>`;
     host.querySelector("[data-open-desk]")?.addEventListener("click", () => onRun(action));
+    host.querySelector("[data-cancel-assembly]")?.addEventListener("click", () => ctx.onCancel?.());
     return;
   }
 
@@ -171,8 +173,10 @@ export function renderNextAction(host, readiness, assembly, ctx, onRun) {
         <div class="cta-row">
           <a class="btn btn-primary" href="/lobby.html?${q}">Abrir sala</a>
           <button type="button" class="btn btn-secondary" data-start-assembly>Iniciar asamblea</button>
+          ${ctx.canCancel ? `<button type="button" class="btn btn-danger" data-cancel-assembly>Cancelar asamblea</button>` : ""}
         </div>
       </div>`;
+    host.querySelector("[data-cancel-assembly]")?.addEventListener("click", () => ctx.onCancel?.());
     host.querySelector("[data-start-assembly]")?.addEventListener("click", () =>
       onRun({ key: "startAssembly", label: "Iniciar asamblea", needsPost: "start", href: null })
     );

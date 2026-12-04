@@ -3,11 +3,11 @@ import { me, logout, hasPermission } from "./auth.js";
 import { applyAvatarElement, avatarCacheBust } from "./avatar-ui.js?v=own11";
 import { mountIaShell, phHref, roleFamily } from "./ia-nav.js?v=nav1";
 import { assemblyListBucket, statusLabelEs, resolvePrimaryAction, preparationAction } from "./ia-actions.js?v=flow5";
-import { formatDateTime, confirmDialog, notify } from "./ui.js?v=cancel-label1";
+import { formatDateTime, confirmDialog, confirmWithReason, notify } from "./ui.js?v=cancelasm1";
 import { AppFeedback } from "./app-feedback.js";
 import { bindStickyForm } from "./ux-forms.js";
 import { runWithButton, startTopProgress, stopTopProgress } from "./loading.js";
-import { startHybridShell } from "./hybrid-router.js?v=pres1";
+import { startHybridShell } from "./hybrid-router.js?v=cancelasm2";
 import { createUnitsHub } from "./ph-units-hub.js?v=pres1";
 import { coefficientRollupCopy, formatCoefficientAmount } from "./coefficient-rollup.js";
 import { bindSheetViewport, createQueryGuard, rememberOpener, restoreOpener, trapFocus, wireSheetKeyboard, applyTestHooks, lockPageScroll, scrollFieldIntoSheet } from "./query-guard.js?v=polish11";
@@ -105,6 +105,10 @@ function canAdministerCurrentPh() {
 
 function canScheduleAssembly() {
   return hasPermission(user, "assembly:schedule") || hasPermission(user, "assembly:manage");
+}
+
+function canCancelAssembly(status) {
+  return hasPermission(user, "assembly:cancel") && ["Scheduled", "CheckIn"].includes(status);
 }
 
 function setDetailBusy(busy, copy) {
@@ -1678,6 +1682,9 @@ function renderAssembliesList() {
         : bucket === "upcoming"
           ? `<a class="btn btn-ghost btn-sm" href="/dashboard.html?assemblyId=${id}">Abrir asamblea</a>`
           : "";
+    const cancelAction = canCancelAssembly(e.status)
+      ? `<button type="button" class="btn btn-ghost btn-sm" data-asm-cancel="${id}">Cancelar asamblea</button>`
+      : "";
     const moreMenu =
       bucket === "done" || bucket === "cancelled"
         ? `
@@ -1711,6 +1718,7 @@ function renderAssembliesList() {
             <button type="button" class="btn btn-ghost btn-sm" data-asm-summary="${id}">Consultar</button>
             <a class="btn btn-secondary btn-sm" href="${detailHref}">Ver detalle</a>
             <a class="btn btn-primary btn-sm" href="${primaryHref}">${escapeHtml(primaryLabel)}</a>
+            ${cancelAction}
           </td>
         </tr>`,
       stack: `
@@ -1727,6 +1735,7 @@ function renderAssembliesList() {
             <button type="button" class="btn btn-ghost btn-sm" data-asm-summary="${id}">Consultar</button>
             <a class="btn btn-secondary btn-sm" href="${detailHref}">Ver detalle</a>
             <a class="btn btn-${compact ? "secondary" : "primary"} btn-sm" href="${primaryHref}">${escapeHtml(primaryLabel)}</a>
+            ${cancelAction}
             ${secondary}
             ${moreMenu}
           </div>
@@ -1748,6 +1757,9 @@ function renderAssembliesList() {
     <div class="asm-stack">${parts.map((p) => p.stack).join("")}</div>`;
   host.querySelectorAll("[data-asm-summary]").forEach((btn) => {
     btn.addEventListener("click", () => openAssemblySummary(btn.dataset.asmSummary, btn));
+  });
+  host.querySelectorAll("[data-asm-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => cancelAssembly(btn.dataset.asmCancel));
   });
 }
 
@@ -1829,10 +1841,40 @@ async function openAssemblySummary(assemblyId, opener) {
       : bucket === "done"
         ? `<a class="btn btn-primary" href="/minutes.html?assemblyId=${id}">Ver acta</a>`
         : `<a class="btn btn-primary" href="${prep.href}">${escapeHtml(prep.label)}</a>`;
+  const cancelable = canCancelAssembly(ev.status);
   $("#asm-summary-foot").innerHTML = `
     <button type="button" class="btn btn-secondary" data-asm-summary-close>Cerrar</button>
+    ${cancelable ? `<button type="button" class="btn btn-danger" data-asm-summary-cancel>Cancelar asamblea</button>` : ""}
     ${operate}`;
   $("#asm-summary-foot [data-asm-summary-close]")?.addEventListener("click", closeAssemblySummary);
+  $("#asm-summary-foot [data-asm-summary-cancel]")?.addEventListener("click", () =>
+    cancelAssembly(ev.id || ev.assemblyId || assemblyId, { fromSummary: true })
+  );
+}
+
+async function cancelAssembly(assemblyId, { fromSummary = false } = {}) {
+  const current = phAssemblies.find((e) => String(e.assemblyId) === String(assemblyId));
+  if (current && !canCancelAssembly(current.status)) return;
+  const title = current?.title || "esta asamblea";
+  const answer = await confirmWithReason({
+    title: "Cancelar asamblea",
+    body: `«${title}» quedará cancelada. El registro y su historial se conservan. No se enviará ninguna notificación.`,
+    confirmLabel: "Confirmar cancelación",
+    reasonLabel: "Motivo"
+  });
+  if (!answer.confirmed) return;
+  try {
+    await api(`/api/assemblies/${assemblyId}/cancel`, {
+      method: "POST",
+      body: { reason: answer.reason, notifyParticipants: false }
+    });
+  } catch (err) {
+    AppFeedback.fromError(err);
+    return;
+  }
+  AppFeedback.success("La asamblea quedó cancelada. El historial se conserva.", { title: "Asamblea cancelada" });
+  if (fromSummary) closeAssemblySummary();
+  await loadAssemblies();
 }
 
 async function confirmAction(title, body, okLabel = "Confirmar") {

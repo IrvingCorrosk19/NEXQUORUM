@@ -4,11 +4,12 @@ import { initI18n, t } from "../i18n/i18n.js?v=labels-es1";
 import {
   assemblyIdFromUrl,
   confirmDialog,
+  confirmWithReason,
   escapeHtml,
   formatDateTime,
   qs,
   showToast
-} from "./ui.js";
+} from "./ui.js?v=cancelasm1";
 import { showPageError } from "./app-feedback.js";
 import { resolveDestination } from "./return-context.js";
 import { getDashboard, getReadiness } from "./room-state.js";
@@ -20,10 +21,10 @@ import {
   renderReadinessCompact,
   renderNextAction,
   renderQuickLinks
-} from "./readiness-workflow.js?v=nav1";
+} from "./readiness-workflow.js?v=cancelasm2";
 import { writeIaContext } from "./ia-context.js";
 import { historicalOverviewUrl, isTerminalStatus, renderHistoricalBanner } from "./assembly-lifecycle.js";
-import { startHybridShell, softNavigate } from "./hybrid-router.js?v=pres1";
+import { startHybridShell, softNavigate } from "./hybrid-router.js?v=cancelasm2";
 
 let assemblyId = assemblyIdFromUrl();
 let currentUser = null;
@@ -294,8 +295,17 @@ function paintDashboard(user, assembly, readiness, operator, counts = null) {
   }
 
   renderReadinessCompact(qs("#readiness-panel"), readiness, ctx);
-  renderNextAction(qs("#primary-cta"), readiness, assembly, { assemblyId, operator }, (action) =>
-    runPrimaryAction(action, operator)
+  renderNextAction(
+    qs("#primary-cta"),
+    readiness,
+    assembly,
+    {
+      assemblyId,
+      operator,
+      canCancel: hasPermission(user, "assembly:cancel") && ["Scheduled", "CheckIn"].includes(assembly.status),
+      onCancel: () => cancelAssembly(assembly)
+    },
+    (action) => runPrimaryAction(action, operator)
   );
   renderQuickLinks(qs("#secondary-links"), user, assemblyId, assembly);
 
@@ -389,6 +399,32 @@ function paintDashboard(user, assembly, readiness, operator, counts = null) {
       breadcrumbs: buildAssemblyBreadcrumbs({ phId, phName, assemblyId, assemblyTitle: title })
     }
   );
+}
+
+async function cancelAssembly(assembly) {
+  if (assembly?.status !== "Scheduled") return;
+  const answer = await confirmWithReason({
+    title: "Cancelar asamblea",
+    body: `«${assembly.name || assembly.title || "Esta asamblea"}» quedará cancelada. El registro y su historial se conservan. No se enviará ninguna notificación.`,
+    confirmLabel: "Confirmar cancelación",
+    reasonLabel: "Motivo"
+  });
+  if (!answer.confirmed) return;
+  try {
+    await api(`/api/assemblies/${assemblyId}/cancel`, {
+      method: "POST",
+      body: { reason: answer.reason, notifyParticipants: false }
+    });
+  } catch (err) {
+    showToast(err.message || "No se pudo cancelar la asamblea.", "error");
+    return;
+  }
+  showToast("Asamblea cancelada. El historial se conserva.", "success");
+  const dash = await getDashboard(assemblyId);
+  const next = dash.ok && dash.data
+    ? { ...dash.data, title: dash.data.name }
+    : { ...assembly, status: "Cancelled" };
+  paintDashboard(currentUser, next, lastReadiness, isOperatorSession);
 }
 
 async function refreshDashboard(user, assembly, operator) {
